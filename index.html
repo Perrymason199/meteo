@@ -137,7 +137,8 @@ function ricarica() { location.replace(location.pathname + "?r=" + Date.now() + 
 const CITTA = {
   cascina: { nome: "Cascina", zona: "Pisa, Toscana", lat: 43.676, lon: 10.555, tz: "Europe/Rome", 
     webcam: "https://www.meteopop.it/stazione_meteo_cascina/view_webcam.php", stazione: "https://www.meteopop.it/stazione-meteo-cascina/" },
-  contagem: { nome: "Contagem", zona: "Minas Gerais, Brasile", lat: -19.9317, lon: -44.0539, tz: "America/Sao_Paulo", vicine: false }
+  contagem: { nome: "Contagem", zona: "Minas Gerais, Brasile", lat: -19.9317, lon: -44.0539, tz: "America/Sao_Paulo", vicine: false,
+    webcam: "https://imgproxy.windy.com/_/normal/plain/current/1793904953/original.jpg?v=2", webcamPagina: "https://www.windy.com/webcams/1793904953", webcamNome: "Belo Horizonte, quartiere Palmares (circa 15 km)" }
 };
 const OM = c => `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&timezone=${encodeURIComponent(c.tz)}&past_days=1&forecast_days=7`
   + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index"
@@ -291,6 +292,7 @@ let citta = "cascina", ultimo = null;
 // ======================================================================= pagina di una città
 function disegna() {
   if (citta === "cascina") return disegnaCascina();
+  if (citta === "contagem") return disegnaContagem();
   const c = CITTA[citta], X = DATI[citta] || {}, el = document.getElementById("main");
   document.getElementById("sottotitolo").textContent = `${c.nome} · ${c.zona}`;
   const om = X.om;
@@ -354,7 +356,7 @@ const kmh = q => { if (!q || q.valore === null || q.valore === undefined) return
 const gradiC = q => { if (!q || q.valore === null || q.valore === undefined) return null; return (q.unita || "").includes("℉") || (q.unita || "").includes("F") ? (q.valore - 32) * 5 / 9 : q.valore; };
 const hPa = q => { if (!q || q.valore === null || q.valore === undefined) return null; return (q.unita || "").toLowerCase().includes("inhg") ? q.valore * 33.8639 : q.valore; };
 const mm = q => { if (!q || q.valore === null || q.valore === undefined) return null; return (q.unita || "").toLowerCase() === "in" ? q.valore * 25.4 : q.valore; };
-function sezioneEcowitt(X, adesso, davis) {
+function sezioneEcowitt(X, adesso, davis, rif = { nome: "la stazione Davis", zona: "entro 2 km dal centro di Cascina" }) {
   const E = X.stazione && X.stazione.ecowitt;
   if (!E || !E.length) return "";
   const pDavis = davis && davis.attuale ? davis.attuale.pressione : null;
@@ -365,11 +367,73 @@ function sezioneEcowitt(X, adesso, davis) {
     return `<tr><td><b>Ecowitt a ${n(s.distanza_km)} km</b></td><td><span class="badge ${cl}">${et}</span></td>
       <td><b>${n(gradiC(s.temp))} °C</b></td><td>${n(s.humidity && s.humidity.valore, 0)} %</td>
       <td>${frecc(s.direzione_gradi)} ${n(kmh(s.wind), 0)} km/h <span class="nota">raffica ${n(kmh(s.windgustmph), 0)}</span></td>
-      <td${strana ? ' class="nota" title="valore lontano da quello della stazione Davis: probabilmente la stazione non è tarata"' : ""}>${n(p, 1)} hPa${strana ? " ?" : ""}</td>
+      <td${strana ? ` class="nota" title="valore lontano da quello di ${rif.nome}: probabilmente la stazione non è tarata"` : ""}>${n(p, 1)} hPa${strana ? " ?" : ""}</td>
       <td>${n(mm(s.dailyrainin))} mm <span class="nota">${n(mm(s.hourlyrainin))} mm/h</span></td></tr>`; }).join("");
   return `<h2 style="margin-top:26px">📡 Altre stazioni vicine (rete Ecowitt) · misure reali</h2>
   <div class="card scroll"><table><tr><th>Stazione</th><th>Misura</th><th>Temp.</th><th>Umidità</th><th>Vento</th><th>Pressione</th><th>Pioggia oggi</th></tr>${righe}</table>
-  <p class="nota">Stazioni Ecowitt di privati entro 2 km dal centro di Cascina, lette da ecowitt.net ogni 10-15 minuti circa. Sono stazioni amatoriali: un valore con «?» è lontano da quello della stazione Davis e probabilmente non è attendibile.</p></div>`;
+  <p class="nota">Stazioni Ecowitt di privati ${rif.zona}, lette da ecowitt.net ogni 10-15 minuti circa. Sono stazioni amatoriali: un valore con «?» è lontano da quello di ${rif.nome} e probabilmente non è attendibile.</p></div>`;
+}
+
+// ======================================================================= pagina di Contagem: aeroporto (misure reali) + Ecowitt + previsioni separate
+const NUBI = { FEW: "poche nubi", SCT: "nubi sparse", BKN: "molto nuvoloso", OVC: "coperto", VV: "cielo non visibile", NSC: "nessuna nube significativa", NCD: "sereno", SKC: "sereno", CLR: "sereno", CAVOK: "sereno, ottima visibilità" };
+const FENOMENI = [[/TS/, "temporale"], [/SHRA/, "rovesci"], [/\+RA/, "pioggia forte"], [/-RA/, "pioggia debole"], [/RA/, "pioggia"], [/DZ/, "pioviggine"], [/FG/, "nebbia"], [/BR/, "foschia"], [/HZ/, "caligine"], [/FU/, "fumo"], [/VC/, "nelle vicinanze"]];
+function fenomeni(w) { if (!w) return ""; const out = []; for (const [r, t] of FENOMENI) if (r.test(w) && !out.includes(t)) out.push(t); return out.join(", "); }
+function cielo(a) {
+  if (a.metar && /CAVOK/.test(a.metar)) return NUBI.CAVOK;
+  const nb = a.nubi || []; if (!nb.length) return "–";
+  const peggiore = nb[nb.length - 1]; const base = peggiore.base ? ` (base ${n(peggiore.base * 0.3048, 0)} m)` : "";
+  return (NUBI[peggiore.cover] || peggiore.cover) + base;
+}
+function disegnaContagem() {
+  const c = CITTA.contagem, X = DATI.contagem || {}, el = document.getElementById("main");
+  document.getElementById("sottotitolo").textContent = `${c.nome} · ${c.zona}`;
+  const M = X.stazione && X.stazione.metar, adesso = oraIn(c.tz);
+  if (!M && !X.om) { el.innerHTML = `<div class="card">${X.errore ? "Non riesco a scaricare i dati: " + esc(X.errore) + ". Riprovo tra poco." : "Carico i dati…"}</div>`; return; }
+  let staz = "";
+  const cam = `<div class="card"><img class="webcam" alt="Webcam di Belo Horizonte" src="${c.webcam}&t=${Math.floor(Date.now() / 300000)}"><p class="nota" style="margin:6px 0 0">Webcam: ${esc(c.webcamNome)}, fornita da <a href="${c.webcamPagina}" target="_blank" rel="noopener">Windy.com</a>. Data e ora dello scatto sono scritte in alto a sinistra.</p></div>`;
+  if (M) {
+    const a = M.attuale, tAgg = new Date(a.ora), minuti = Math.round((adesso - tAgg) / 60000);
+    const etaT = minuti < 1 ? "adesso" : minuti < 60 ? `${minuti} min fa` : minuti < 1440 ? `${Math.floor(minuti / 60)} h ${minuti % 60} min fa` : `${Math.floor(minuti / 1440)} giorni fa`;
+    const etaC = minuti <= 75 ? "ok" : minuti <= 150 ? "warn" : "bad";
+    const lista = M.serie || [], da = adesso.getTime() - 24 * 3600000, aa = adesso.getTime();
+    const ultime = lista.filter(x => tms(x.ora) >= da), oggi = iso(adesso), diOggi = lista.filter(x => x.ora.slice(0, 10) === oggi);
+    const pS = k => ultime.map(x => [tms(x.ora), x[k] ?? null]);
+    const sT = stat(diOggi, "temperatura"), s24 = k => stat(ultime, k);
+    const oraDi = iso => iso ? iso.slice(11, 16) : "";
+    const notte = a.stazione === "SBCF";
+    const serieL = (nome, colore, k, extra = {}) => ({ nome, colore, punti: pS(k), passo: 3600000, salto: 3 * 3600000, ...extra });
+    staz = `
+  <h2 style="margin-top:4px">📡 ${esc(a.nome)} · misure reali</h2>
+  <div class="grid2">
+    <div class="card"><div class="hero"><div class="t">${n(a.temperatura, 0)}<small>°C</small></div>
+      <div class="desc">Umidità <b>${n(a.umidita, 0)} %</b> · rugiada ${n(a.rugiada, 0)} °C<br>Cielo: <b>${esc(cielo(a))}</b>${a.fenomeni ? `<br>Fenomeni: <b>${esc(fenomeni(a.fenomeni) || a.fenomeni)}</b>` : ""}<br>
+        ${sT.n ? `Oggi finora: <b style="color:var(--c-rug)">${n(sT.min, 0)}°</b> <span class="nota">(${oraDi(sT.oraMin)})</span> / <b style="color:var(--c-temp)">${n(sT.max, 0)}°</b> <span class="nota">(${oraDi(sT.oraMax)})</span>` : ""}</div></div>
+      <p class="nota" style="margin:10px 0 0"><span class="badge ${etaC}">${etaT}</span> Ultimo bollettino METAR dell'${esc(a.nome)} (${a.stazione}, circa ${a.distanza_km} km da Contagem): <b>${dataOra(tAgg)}</b>, ora di Contagem.${notte ? " Di notte Pampulha è chiuso: la misura è di Confins." : ""} Gli aeroporti mandano un bollettino ogni ora.</p></div>
+    ${cam}
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Vento</div><div class="v">${n(a.vento, 0)} <small>km/h</small></div><div class="s">${a.vento_variabile ? "direzione variabile" : `${frecc(a.direzione_gradi)} da ${esc(settore(a.direzione_gradi))}`}${a.raffica ? ` · raffiche ${n(a.raffica, 0)}` : ""} · ${beaufort(a.vento)}</div></div>
+    <div class="tile"><div class="k">Pressione</div><div class="v">${n(a.pressione, 0)} <small>hPa</small></div><div class="s">al livello del mare (QNH)</div></div>
+    <div class="tile"><div class="k">Umidità</div><div class="v">${n(a.umidita, 0)} <small>%</small></div><div class="s">ultime 24 ore ${n(s24("umidita").min, 0)} – ${n(s24("umidita").max, 0)} %</div></div>
+    <div class="tile"><div class="k">Punto di rugiada</div><div class="v">${n(a.rugiada, 0)} <small>°C</small></div><div class="s">&nbsp;</div></div>
+    <div class="tile"><div class="k">Visibilità</div><div class="v">${a.visibilita_km !== null && a.visibilita_km >= 10 ? "oltre 10" : n(a.visibilita_km, 1)} <small>km</small></div><div class="s">${esc(cielo(a))}</div></div>
+  </div>
+  <div class="card">${grafico([serieL("Temperatura", "var(--c-temp)", "temperatura", { dec: 0 }), serieL("Punto di rugiada", "var(--c-rug)", "rugiada", { dec: 0, spessore: 1.4 })], { titolo: "Temperatura misurata nelle ultime 24 ore (°C)", unita: "°C", dec: 0, da, a: aa })}</div>
+  <div class="card">${grafico([serieL("Raffiche", "var(--c-raff)", "raffica", { dec: 0 }), serieL("Vento", "var(--c-vento)", "vento", { dec: 0 })], { titolo: "Vento misurato nelle ultime 24 ore (km/h)", unita: "km/h", dec: 0, zero: true, span: 10, da, a: aa })}</div>
+  <div class="card">${grafico([serieL("Umidità", "var(--c-pioggia)", "umidita", { dec: 0 })], { titolo: "Umidità nelle ultime 24 ore (%)", unita: "%", dec: 0, alto: 170, da, a: aa })}
+    ${grafico([serieL("Pressione", "var(--c-mod)", "pressione", { dec: 0 })], { titolo: "Pressione nelle ultime 24 ore (hPa)", unita: "hPa", dec: 0, span: 4, alto: 170, da, a: aa })}</div>
+  <div class="card scroll"><h3>Estremi delle ultime 24 ore</h3><table><tr><th></th><th>Minimo</th><th>Massimo</th></tr>
+    <tr><td>Temperatura</td><td><b>${n(s24("temperatura").min, 0)} °C</b> <span class="nota">${oraDi(s24("temperatura").oraMin)}</span></td><td><b>${n(s24("temperatura").max, 0)} °C</b> <span class="nota">${oraDi(s24("temperatura").oraMax)}</span></td></tr>
+    <tr><td>Umidità</td><td>${n(s24("umidita").min, 0)} %</td><td>${n(s24("umidita").max, 0)} %</td></tr>
+    <tr><td>Vento</td><td>${n(s24("vento").min, 0)} km/h</td><td>${n(s24("vento").max, 0)} km/h${s24("raffica").max ? ` <span class="nota">raffica ${n(s24("raffica").max, 0)}</span>` : ""}</td></tr>
+    <tr><td>Pressione</td><td>${n(s24("pressione").min, 0)} hPa</td><td>${n(s24("pressione").max, 0)} hPa</td></tr></table>
+    <p class="nota">Fonte: bollettini METAR di Pampulha (SBBH) e, nelle ore notturne, di Confins (SBCF), da <a href="https://aviationweather.gov/data/metar/?id=SBBH,SBCF" target="_blank" rel="noopener">aviationweather.gov</a>. Bollettino originale: <code>${esc(a.metar || "")}</code></p></div>`;
+  } else {
+    staz = `<h2 style="margin-top:4px">📡 Aeroporto di Pampulha</h2><div class="grid2"><div class="card">I bollettini degli aeroporti non sono disponibili in questo momento${X.erroreStazione ? " (" + esc(X.erroreStazione) + ")" : ""}. Riprovo tra poco.</div>${cam}</div>`;
+  }
+  el.innerHTML = staz + sezioneEcowitt(X, adesso, M ? { attuale: { pressione: M.attuale.pressione } } : null, { nome: "l'aeroporto", zona: "entro 10 km dal centro di Contagem" })
+    + `<h2 style="margin-top:34px;padding-top:18px;border-top:2px solid var(--line)">🔮 Previsioni per Contagem</h2>
+  <p class="nota" style="margin-top:-6px">Queste non sono misure: sono le previsioni del modello Open-Meteo.</p>` + (X.om ? previsioni(c, X) : `<div class="card">Previsioni non disponibili in questo momento.</div>`);
 }
 
 // ======================================================================= pagina di Cascina: stazione (misure reali) + previsioni separate
@@ -455,7 +519,7 @@ function previsioni(c, X) {
       <div class="s">💧 ${n(d.precipitation_sum[i])} mm · ${n(d.precipitation_probability_max[i], 0)} %</div>
       <div class="s">${frecc(d.wind_direction_10m_dominant[i])} ${n(d.wind_speed_10m_max[i], 0)} km/h · raffiche ${n(d.wind_gusts_10m_max[i], 0)}</div>
       <div class="s">UV ${n(d.uv_index_max[i])}</div><div class="tocca">Ora per ora ›</div></div>`; }).join("")}</div>
-  <div class="card nota" style="margin-top:20px">La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di Cascina. Fonti: stazione Davis <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (misure e webcam), <a href="https://www.ecowitt.net/" target="_blank" rel="noopener">Ecowitt</a> (stazioni vicine), <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (previsioni e qualità dell'aria).</div>`;
+  <div class="card nota" style="margin-top:20px">La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di ${c.nome}. Fonti: ${c.nome === "Cascina" ? `stazione Davis <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (misure e webcam)` : `METAR degli aeroporti da <a href="https://aviationweather.gov/" target="_blank" rel="noopener">aviationweather.gov</a> (misure), webcam fornita da <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>`}, <a href="https://www.ecowitt.net/" target="_blank" rel="noopener">Ecowitt</a> (stazioni vicine), <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (previsioni e qualità dell'aria).</div>`;
 }
 
 // linea verticale «adesso» nei grafici
@@ -537,10 +601,10 @@ async function aggiorna(nome) {
   controllaVersione();
   const c = CITTA[nome], X = DATI[nome] = DATI[nome] || {};
   document.getElementById("main").classList.add("caricando");
-  const [om, aria, staz] = await Promise.allSettled([scarica(OM(c)), scarica(ARIA(c)), nome === "cascina" ? scarica(STAZIONE_URL + "?t=" + Math.floor(Date.now() / 60000)) : Promise.resolve(null)]);
+  const [om, aria, staz] = await Promise.allSettled([scarica(OM(c)), scarica(ARIA(c)), scarica("dati/" + nome + ".json?t=" + Math.floor(Date.now() / 60000))]);
   if (om.status === "fulfilled") { X.om = om.value; X.errore = null; } else X.errore = om.reason && om.reason.message;
   if (aria.status === "fulfilled") X.aria = aria.value;
-  if (staz.status === "fulfilled" && staz.value) { X.stazione = staz.value; X.erroreStazione = null; } else if (nome === "cascina") X.erroreStazione = staz.reason && staz.reason.message;
+  if (staz.status === "fulfilled" && staz.value) { X.stazione = staz.value; X.erroreStazione = null; } else X.erroreStazione = staz.reason && staz.reason.message;
   X.quando = Date.now(); ultimo = Date.now();
   document.getElementById("main").classList.remove("caricando");
   if (nome === citta) { disegna(); stato(); }

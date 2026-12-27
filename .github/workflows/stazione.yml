@@ -1,5 +1,5 @@
 # Sito Meteo: ogni 10 minuti circa legge la stazione Meteo POP di Cascina (sola lettura)
-# e le 4 stazioni Ecowitt entro 2 km, poi ripubblica il sito con i dati freschi in dati/cascina.json (CLAUDE.md, eccezione 11).
+# e le 4 stazioni Ecowitt entro 2 km, i METAR di Pampulha/Confins e le Ecowitt vicine a Contagem, poi ripubblica il sito con i dati freschi in dati/cascina.json (CLAUDE.md, eccezione 11).
 name: Stazione di Cascina
 
 on:
@@ -34,7 +34,7 @@ jobs:
           python3 -I stazione.py || {
             echo "Stazione non letta: tengo i dati pubblicati l'ultima volta"
             mkdir -p dati
-            curl -sf "https://perrymason199.github.io/meteo/dati/cascina.json" -o dati/cascina.json || true
+            for f in cascina contagem; do curl -sf "https://perrymason199.github.io/meteo/dati/$f.json" -o dati/$f.json || true; done
           }
       - name: Prepara il sito
         run: |
@@ -42,7 +42,7 @@ jobs:
           cp .nojekyll _site/
           sed "s/__VERSIONE__/${GITHUB_SHA}/" index.html > _site/index.html
           printf '{"v":"%s"}' "${GITHUB_SHA}" > _site/versione.json
-          [ -f dati/cascina.json ] && cp dati/cascina.json _site/dati/ || true
+          cp dati/*.json _site/dati/ 2>/dev/null || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

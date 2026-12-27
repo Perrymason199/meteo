@@ -11,7 +11,6 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 QUI = os.path.dirname(os.path.abspath(__file__))
-USCITA = os.path.join(QUI, "dati", "cascina.json")
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"
 PAGINA = "https://www.meteopop.it/stazione-meteo-cascina/"
 OBBLIGATORI = ("temperatura", "umidita", "pressione", "vento", "raffica", "pioggia_oggi", "rugiada")
@@ -225,26 +224,31 @@ def leggi_grafici(m, dt):
 
 
 # ------------------------------------------------------------------ stazioni Ecowitt vicine (CLAUDE.md, eccezione 11)
-# Le 4 stazioni Ecowitt di privati entro 2 km dal centro di Cascina, scelte da Tommaso il 27/12/2026.
+# Cascina: le 4 stazioni Ecowitt di privati entro 2 km dal centro, scelte da Tommaso il 27/12/2026.
+# Contagem: le 4 stazioni Ecowitt più vicine al CENTRO della città (mai l'indirizzo dell'apto 403), entro 10 km e con dati recenti.
 # Si legge la mappa di ecowitt.net con l'account di Tommaso (segreti ECOWITT_ACCOUNT / ECOWITT_PASSWORD).
 # Sul sito vanno solo i valori meteo e la distanza: mai nomi, posizioni o sigle dei proprietari.
 ECOWITT = "https://www.ecowitt.net"
-ECO_ID = (229524, 75779, 337524, 189140)
-CENTRO = (43.676, 10.555)
+ZONE = {
+    "cascina": {"centro": (43.676, 10.555), "riquadro": (10.52, 43.65, 10.59, 43.70), "id": (229524, 75779, 337524, 189140), "tz": "Europe/Rome"},
+    "contagem": {"centro": (-19.9317, -44.0539), "riquadro": (-44.15, -20.02, -43.96, -19.84), "id": None, "raggio_km": 10, "quante": 4,
+                 "max_minuti": 120, "tz": "America/Sao_Paulo"},
+}
 VARIABILI = ("temp", "humidity", "wind", "windgustmph", "pressure", "hourlyrainin", "dailyrainin")
 TUTTE = VARIABILI + ("pm25", "solarradiation", "weeklyrainin", "monthlyrainin", "yearlyrainin", "last24hrainin", "lightning_num")
 CHIAVI = {"temp": "temp", "humidity": "humidity", "wind": "speed", "windgustmph": "windgustmph", "pressure": "baromrelin",
           "hourlyrainin": "hourlyrainin", "dailyrainin": "dailyrainin"}
 
 
-def distanza(lat, lon):
+def distanza(centro, lat, lon):
     import math
     r = math.radians
-    a = math.sin(r(lat - CENTRO[0]) / 2) ** 2 + math.cos(r(CENTRO[0])) * math.cos(r(lat)) * math.sin(r(lon - CENTRO[1]) / 2) ** 2
+    a = math.sin(r(lat - centro[0]) / 2) ** 2 + math.cos(r(centro[0])) * math.cos(r(lat)) * math.sin(r(lon - centro[1]) / 2) ** 2
     return round(2 * 6371 * math.asin(math.sqrt(a)), 1)
 
 
 def leggi_ecowitt():
+    """{zona: [stazioni]} per tutte le ZONE, con un solo accesso a ecowitt.net."""
     import http.cookiejar, urllib.parse
     account, password = os.environ.get("ECOWITT_ACCOUNT"), os.environ.get("ECOWITT_PASSWORD")
     if not account or not password:
@@ -258,68 +262,170 @@ def leggi_ecowitt():
 
     if str(post("/user/site/login", {"account": account, "password": password}).get("errcode")) != "0":
         raise RuntimeError("accesso a Ecowitt non riuscito")
+    esito = {}
     try:
-        staz = {}
-        for var in VARIABILI:
-            campi = {"deviceid": 0, "lngsw": 10.52, "latsw": 43.65, "lngne": 10.59, "latne": 43.70, "zoom": 13, "type": 1}
-            campi.update({v: ("select" if v == var else "reject") for v in TUTTE})
-            d = post("/index/get_geojson_data", campi)
-            for f in ((d.get("data_meter") or {}).get("features") or []):
-                pr = f.get("properties", {})
-                if pr.get("id") not in ECO_ID:
-                    continue
-                x = staz.setdefault(pr["id"], {})
-                if "distanza_km" not in x:
-                    lon, lat = map(float, f["geometry"]["coordinates"])
-                    x["distanza_km"] = distanza(lat, lon)
-                if pr.get("t"):
-                    x["ora"] = datetime.fromtimestamp(int(pr["t"]), ZoneInfo("Europe/Rome")).strftime("%Y-%m-%dT%H:%M")
-                k = CHIAVI[var]
-                v = pr.get(k + "_v")
-                x[var] = {"valore": numero(str(v)) if v not in (None, "", "-", "--") else None, "unita": pr.get(k + "_u")}
-                if var == "wind":
-                    x["direzione_gradi"] = pr.get("angle")
+        for zona, Z in ZONE.items():
+            try:
+                staz = {}
+                lngsw, latsw, lngne, latne = Z["riquadro"]
+                for var in VARIABILI:
+                    campi = {"deviceid": 0, "lngsw": lngsw, "latsw": latsw, "lngne": lngne, "latne": latne, "zoom": 12, "type": 1}
+                    campi.update({v: ("select" if v == var else "reject") for v in TUTTE})
+                    d = post("/index/get_geojson_data", campi)
+                    for f in ((d.get("data_meter") or {}).get("features") or []):
+                        pr = f.get("properties", {})
+                        if Z["id"] is not None and pr.get("id") not in Z["id"]:
+                            continue
+                        x = staz.setdefault(pr.get("id"), {})
+                        if "distanza_km" not in x:
+                            lon, lat = map(float, f["geometry"]["coordinates"])
+                            x["distanza_km"] = distanza(Z["centro"], lat, lon)
+                        if pr.get("t"):
+                            x["_t"] = int(pr["t"])
+                            x["ora"] = datetime.fromtimestamp(int(pr["t"]), ZoneInfo(Z["tz"])).strftime("%Y-%m-%dT%H:%M")
+                        k = CHIAVI[var]
+                        v = pr.get(k + "_v")
+                        x[var] = {"valore": numero(str(v)) if v not in (None, "", "-", "--") else None, "unita": pr.get(k + "_u")}
+                        if var == "wind":
+                            x["direzione_gradi"] = pr.get("angle")
+                lista = sorted(staz.values(), key=lambda s: s.get("distanza_km", 99))
+                if Z["id"] is None:            # Contagem: le più vicine, entro il raggio, con dati recenti
+                    ora = time.time()
+                    lista = [s for s in lista if s.get("distanza_km", 99) <= Z["raggio_km"] and ora - s.get("_t", 0) <= Z["max_minuti"] * 60][:Z["quante"]]
+                for s_ in lista:
+                    s_.pop("_t", None)
+                esito[zona] = lista
+            except Exception as e:
+                print("❌ Ecowitt %s:" % zona, str(e)[:200])
     finally:
         try:
             post("/user/site/logout", {})
         except Exception:
             pass
-    return sorted(staz.values(), key=lambda s: s.get("distanza_km", 99))
+    return esito
+
+
+# ------------------------------------------------------------------ Contagem: METAR degli aeroporti (stessa lettura dell'app locale Meteo Contagem)
+TZ_C = ZoneInfo("America/Sao_Paulo")
+METAR = "https://aviationweather.gov/api/data/metar?ids=SBBH,SBCF&format=json&hours=30"
+NOMI_AERO = {"SBBH": "Aeroporto di Pampulha", "SBCF": "Aeroporto di Confins"}
+DIST_AERO = {"SBBH": 11, "SBCF": 35}
+
+
+def umidita(t, td):
+    import math
+    if t is None or td is None:
+        return None
+    a, b = 17.625, 243.04
+    return round(100 * math.exp(a * td / (b + td) - a * t / (b + t)), 0)
+
+
+def kmh(nodi):
+    return None if nodi is None else round(nodi * 1.852, 1)
+
+
+def visib_km(v):
+    if v is None:
+        return None
+    try:
+        x = float(str(v).replace("+", ""))
+    except ValueError:
+        return None
+    return 10.0 if str(v).endswith("+") else round(x * 1.609, 1)
+
+
+def misura(m):
+    t, td, wd = m.get("temp"), m.get("dewp"), m.get("wdir")
+    ora = datetime.fromisoformat(m["reportTime"].replace("Z", "+00:00")).astimezone(TZ_C).strftime("%Y-%m-%dT%H:%M") if m.get("reportTime") else None
+    return {"stazione": m.get("icaoId"), "nome": NOMI_AERO.get(m.get("icaoId"), m.get("name")), "distanza_km": DIST_AERO.get(m.get("icaoId")),
+            "ora": ora, "temperatura": t, "rugiada": td, "umidita": umidita(t, td), "vento": kmh(m.get("wspd")), "raffica": kmh(m.get("wgst")),
+            "direzione_gradi": wd if isinstance(wd, (int, float)) else None, "vento_variabile": wd == "VRB",
+            "pressione": m.get("altim"), "visibilita_km": visib_km(m.get("visib")), "fenomeni": m.get("wxString"),
+            "nubi": m.get("clouds") or [], "metar": m.get("rawOb")}
+
+
+def leggi_metar():
+    with urllib.request.urlopen(urllib.request.Request(METAR, headers={"User-Agent": "meteo-sito/1.0"}), timeout=40) as r:
+        dati = json.loads(r.read().decode("utf-8"))
+    per = {}
+    for m in dati:
+        x = misura(m)
+        if x["ora"]:
+            per.setdefault(x["stazione"], []).append(x)
+    for v in per.values():
+        v.sort(key=lambda x: x["ora"])
+    sbbh, sbcf = per.get("SBBH", []), per.get("SBCF", [])
+    if not sbbh and not sbcf:
+        raise RuntimeError("nessun METAR di Pampulha o Confins")
+    # misura attuale: Pampulha; di notte (aeroporto chiuso) Confins, se più recente di oltre 90 minuti
+    attuale = sbbh[-1] if sbbh else sbcf[-1]
+    if sbbh and sbcf and sbcf[-1]["ora"] > sbbh[-1]["ora"]:
+        d = (datetime.fromisoformat(sbcf[-1]["ora"]) - datetime.fromisoformat(sbbh[-1]["ora"])).total_seconds()
+        if d > 90 * 60:
+            attuale = sbcf[-1]
+    # serie: Pampulha, e Confins nelle ore in cui Pampulha non trasmette
+    ore = {x["ora"][:13] for x in sbbh}
+    campi = ("stazione", "ora", "temperatura", "rugiada", "umidita", "vento", "raffica", "direzione_gradi", "pressione", "visibilita_km")
+    serie = [{k: x[k] for k in campi} for x in sbbh] + [{k: x[k] for k in campi} for x in sbcf if x["ora"][:13] not in ore]
+    serie.sort(key=lambda x: x["ora"])
+    return {"fonte": "METAR SBBH / SBCF da aviationweather.gov", "attuale": attuale, "aggiornamento": attuale["ora"], "serie": serie}
+
+
+def precedenti(nome):
+    try:
+        with urllib.request.urlopen("https://perrymason199.github.io/meteo/dati/%s.json?t=%d" % (nome, time.time()), timeout=30) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception as e:
+        print("dati precedenti di %s non disponibili:" % nome, e)
+        return {}
+
+
+def salva(nome, doc):
+    os.makedirs(os.path.join(QUI, "dati"), exist_ok=True)
+    with open(os.path.join(QUI, "dati", nome + ".json"), "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
 
 
 def main():
     adesso = datetime.now(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%dT%H:%M:%S")
-    doc = {"fonte": "Stazione Davis Meteo POP - Cascina", "url": PAGINA, "scaricato": adesso}
-    ok = 0
+    adesso_c = datetime.now(TZ_C).strftime("%Y-%m-%dT%H:%M:%S")
+    cas = {"fonte": "Stazione Davis Meteo POP - Cascina", "url": PAGINA, "scaricato": adesso}
+    con = {"fonte": "METAR degli aeroporti di Belo Horizonte", "scaricato": adesso_c}
     try:
         staz, m, dt = leggi_stazione(scarica(PAGINA))
         staz.pop("originale", None)
-        doc["stazione"], doc["serie_24h"] = staz, leggi_grafici(m, dt)
-        ok += 1
-        print("ok Davis", staz["aggiornamento"], staz["attuale"]["temperatura"], "°C;", len(doc["serie_24h"]), "grafici")
+        cas["stazione"], cas["serie_24h"] = staz, leggi_grafici(m, dt)
+        print("ok Davis", staz["aggiornamento"], staz["attuale"]["temperatura"], "°C;", len(cas["serie_24h"]), "grafici")
     except Exception as e:
         print("❌ stazione Davis di Cascina:", e)
     try:
-        doc["ecowitt"] = leggi_ecowitt()
-        doc["ecowitt_scaricato"] = adesso
-        ok += 1
-        print("ok Ecowitt:", len(doc["ecowitt"]), "stazioni", [s.get("temp", {}).get("valore") for s in doc["ecowitt"]])
+        con["metar"] = leggi_metar()
+        a = con["metar"]["attuale"]
+        print("ok METAR", a["stazione"], a["ora"], a["temperatura"], "°C;", len(con["metar"]["serie"]), "misure")
+    except Exception as e:
+        print("❌ METAR di Contagem:", str(e)[:200])
+    try:
+        eco = leggi_ecowitt()
+        if "cascina" in eco:
+            cas["ecowitt"], cas["ecowitt_scaricato"] = eco["cascina"], adesso
+            print("ok Ecowitt Cascina:", len(eco["cascina"]), "stazioni", [s.get("temp", {}).get("valore") for s in eco["cascina"]])
+        if "contagem" in eco:
+            con["ecowitt"], con["ecowitt_scaricato"] = eco["contagem"], adesso_c
+            print("ok Ecowitt Contagem:", len(eco["contagem"]), "stazioni", [(s.get("distanza_km"), s.get("temp", {}).get("valore")) for s in eco["contagem"]])
     except Exception as e:
         print("❌ stazioni Ecowitt:", str(e)[:200])
-    if "stazione" not in doc or "ecowitt" not in doc:      # quello che manca si prende dall'ultima pubblicazione
-        try:
-            with urllib.request.urlopen("https://perrymason199.github.io/meteo/dati/cascina.json?t=%d" % time.time(), timeout=30) as r:
-                prima = json.loads(r.read().decode("utf-8"))
-            for k in ("stazione", "serie_24h", "ecowitt", "ecowitt_scaricato"):
+    # quello che non si è letto in questo giro si prende dall'ultima pubblicazione
+    for nome, doc, chiavi in (("cascina", cas, ("stazione", "serie_24h", "ecowitt", "ecowitt_scaricato")),
+                              ("contagem", con, ("metar", "ecowitt", "ecowitt_scaricato"))):
+        if any(k not in doc for k in chiavi):
+            prima = precedenti(nome)
+            for k in chiavi:
                 if k not in doc and k in prima:
                     doc[k] = prima[k]
-        except Exception as e:
-            print("dati precedenti non disponibili:", e)
-    if not ok and "stazione" not in doc:
+    if "stazione" not in cas and "metar" not in con:
         return 1
-    os.makedirs(os.path.dirname(USCITA), exist_ok=True)
-    with open(USCITA, "w", encoding="utf-8") as f:
-        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    salva("cascina", cas)
+    salva("contagem", con)
     return 0
 
 
