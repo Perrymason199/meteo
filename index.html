@@ -112,7 +112,7 @@ main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 </head>
 <body>
 <header>
-  <div class="brand"><div><b>Meteo</b> <span id="sottotitolo"></span></div><span id="freschezza"></span></div>
+  <div class="brand"><div><b>Meteo</b> <span id="sottotitolo"></span></div><span style="display:flex;align-items:center;gap:8px"><span id="freschezza"></span><button id="ricarica" class="apri" style="float:none" aria-label="Ricarica la pagina">↻ Aggiorna</button></span></div>
   <nav id="nav">
     <button data-c="cascina" aria-current="page">Cascina</button>
     <button data-c="contagem">Contagem</button>
@@ -121,6 +121,16 @@ main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 <main id="main"><div class="card">Carico i dati…</div></main>
 <script>
 "use strict";
+const VERSIONE = "__VERSIONE__";   // la sostituisce GitHub con il codice della pubblicazione
+async function controllaVersione() {   // se è uscita una pagina nuova, si ricarica da sola (una volta per versione)
+  if (VERSIONE.startsWith("__")) return;
+  try {
+    const r = await fetch("versione.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return;
+    const v = (await r.json()).v;
+    if (v && v !== VERSIONE && sessionStorage.getItem("ricaricata") !== v) { sessionStorage.setItem("ricaricata", v); location.replace(location.pathname + "?v=" + v.slice(0, 8) + location.hash); }
+  } catch (e) { }
+}
+function ricarica() { location.replace(location.pathname + "?r=" + Date.now() + location.hash); }
 // ======================================================================= città
 const CITTA = {
   cascina: { nome: "Cascina", zona: "Pisa, Toscana", lat: 43.676, lon: 10.555, tz: "Europe/Rome", 
@@ -248,7 +258,7 @@ function grafico(serie, o = {}) {
   const id = "g" + Math.random().toString(36).slice(2, 8);
   GRAFICI[id] = { serie, X, Y, x0, x1, W, L, R, T, B, H, unita: o.unita || "", dec: o.dec ?? 1, giorni: ore > 54, args: [serie, o] };
   const leg = serie.map(s => `<span><i style="background:${s.colore};${s.tratteggio ? "opacity:.6" : ""}"></i>${esc(s.nome)}</span>`).join("");
-  return `${o.titolo ? `<h3>${o.grande ? "" : `<button class="apri" data-apri="${id}" aria-label="Apri il grafico in grande">⤢ Apri</button>`}${esc(o.titolo)}</h3>` : ""}<div class="legenda">${leg}</div><div class="grafico" data-g="${id}"><svg viewBox="0 0 ${W} ${H}">${g}<line class="cursore" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div></div>`;
+  return `${o.titolo ? `<h3>${o.grande ? "" : `<button class="apri" data-apri="${id}" aria-label="Apri il grafico in grande">⤢ Apri</button>`}${o.grande ? esc(o.titolo) : `<span data-apri="${id}" style="cursor:pointer">${esc(o.titolo)}</span>`}</h3>` : ""}<div class="legenda">${leg}</div><div class="grafico" data-g="${id}"><svg viewBox="0 0 ${W} ${H}">${g}<line class="cursore" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div></div>`;
 }
 function niceStep(x) { const e = Math.pow(10, Math.floor(Math.log10(Math.max(x, 1e-9)))); const f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
 const GRAFICI = {};
@@ -500,6 +510,7 @@ function apriGiorno(giorno) {
     <p class="nota">Previsioni del modello Open-Meteo, nell'ora di ${c.nome}. Le ore già passate sono più chiare.</p>`, nav);
 }
 document.addEventListener("click", ev => {
+  if (ev.target.closest("#ricarica")) { ricarica(); return; }
   const b = ev.target.closest("[data-apri]"); if (b) { ev.preventDefault(); apriGrafico(b.dataset.apri); return; }
   const v = ev.target.closest("[data-vai]"); if (v) { if (v.dataset.vai) apriGiorno(v.dataset.vai); return; }
   if (ev.target.closest("#finestra .chiudi") || ev.target === FIN) { chiudiFinestra(); return; }
@@ -518,6 +529,7 @@ window.addEventListener("resize", () => { clearTimeout(rotazione); rotazione = s
 
 // ======================================================================= scaricamento e aggiornamento automatico
 async function aggiorna(nome) {
+  controllaVersione();
   const c = CITTA[nome], X = DATI[nome] = DATI[nome] || {};
   document.getElementById("main").classList.add("caricando");
   const [om, aria, staz] = await Promise.allSettled([scarica(OM(c)), scarica(ARIA(c)), nome === "cascina" ? scarica(STAZIONE_URL + "?t=" + Math.floor(Date.now() / 60000)) : Promise.resolve(null)]);

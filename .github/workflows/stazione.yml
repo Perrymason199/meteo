@@ -39,7 +39,9 @@ jobs:
       - name: Prepara il sito
         run: |
           mkdir -p _site/dati
-          cp index.html .nojekyll _site/
+          cp .nojekyll _site/
+          sed "s/__VERSIONE__/${GITHUB_SHA}/" index.html > _site/index.html
+          printf '{"v":"%s"}' "${GITHUB_SHA}" > _site/versione.json
           [ -f dati/cascina.json ] && cp dati/cascina.json _site/dati/ || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
