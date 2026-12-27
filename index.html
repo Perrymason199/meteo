@@ -320,6 +320,30 @@ function disegna() {
   <div class="card nota" style="margin-top:20px">Dati scaricati dal tuo telefono o computer adesso, direttamente dalle fonti: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (modelli meteo e qualità dell'aria)${c.vicine ? `, <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (stazioni e webcam)` : ""}. La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di ${c.nome}.</div>`;
 }
 
+// ======================================================================= stazioni Ecowitt vicine (misure reali di privati, senza nomi né posizioni)
+const kmh = q => { if (!q || q.valore === null || q.valore === undefined) return null; const u = (q.unita || "").toLowerCase();
+  return u.includes("knot") ? q.valore * 1.852 : u.includes("mph") ? q.valore * 1.609344 : u.includes("m/s") ? q.valore * 3.6 : q.valore; };
+const gradiC = q => { if (!q || q.valore === null || q.valore === undefined) return null; return (q.unita || "").includes("℉") || (q.unita || "").includes("F") ? (q.valore - 32) * 5 / 9 : q.valore; };
+const hPa = q => { if (!q || q.valore === null || q.valore === undefined) return null; return (q.unita || "").toLowerCase().includes("inhg") ? q.valore * 33.8639 : q.valore; };
+const mm = q => { if (!q || q.valore === null || q.valore === undefined) return null; return (q.unita || "").toLowerCase() === "in" ? q.valore * 25.4 : q.valore; };
+function sezioneEcowitt(X, adesso, davis) {
+  const E = X.stazione && X.stazione.ecowitt;
+  if (!E || !E.length) return "";
+  const pDavis = davis && davis.attuale ? davis.attuale.pressione : null;
+  const righe = E.map(s => {
+    const min = s.ora ? Math.round((adesso - new Date(s.ora)) / 60000) : NaN;
+    const [et, cl] = isNaN(min) ? ["–", "bad"] : [min < 1 ? "adesso" : min < 60 ? `${min} min fa` : `${Math.floor(min / 60)} h fa`, min <= 20 ? "ok" : min <= 60 ? "warn" : "bad"];
+    const p = hPa(s.pressure), strana = p !== null && pDavis !== null && Math.abs(p - pDavis) > 8;
+    return `<tr><td><b>Ecowitt a ${n(s.distanza_km)} km</b></td><td><span class="badge ${cl}">${et}</span></td>
+      <td><b>${n(gradiC(s.temp))} °C</b></td><td>${n(s.humidity && s.humidity.valore, 0)} %</td>
+      <td>${frecc(s.direzione_gradi)} ${n(kmh(s.wind), 0)} km/h <span class="nota">raffica ${n(kmh(s.windgustmph), 0)}</span></td>
+      <td${strana ? ' class="nota" title="valore lontano da quello della stazione Davis: probabilmente la stazione non è tarata"' : ""}>${n(p, 1)} hPa${strana ? " ?" : ""}</td>
+      <td>${n(mm(s.dailyrainin))} mm <span class="nota">${n(mm(s.hourlyrainin))} mm/h</span></td></tr>`; }).join("");
+  return `<h2 style="margin-top:26px">📡 Altre stazioni vicine (rete Ecowitt) · misure reali</h2>
+  <div class="card scroll"><table><tr><th>Stazione</th><th>Misura</th><th>Temp.</th><th>Umidità</th><th>Vento</th><th>Pressione</th><th>Pioggia oggi</th></tr>${righe}</table>
+  <p class="nota">Stazioni Ecowitt di privati entro 2 km dal centro di Cascina, lette da ecowitt.net ogni 10-15 minuti circa. Sono stazioni amatoriali: un valore con «?» è lontano da quello della stazione Davis e probabilmente non è attendibile.</p></div>`;
+}
+
 // ======================================================================= pagina di Cascina: stazione (misure reali) + previsioni separate
 const STAZIONE_URL = "dati/cascina.json";
 function disegnaCascina() {
@@ -372,7 +396,7 @@ function disegnaCascina() {
   } else {
     staz = `<h2 style="margin-top:4px">📡 Stazione meteo di Cascina</h2><div class="card">I dati della stazione non sono disponibili in questo momento${X.erroreStazione ? " (" + esc(X.erroreStazione) + ")" : ""}. Riprovo tra poco. Puoi vederli sulla <a href="${c.stazione}" target="_blank" rel="noopener">pagina della stazione</a>.</div>`;
   }
-  el.innerHTML = staz + `<h2 style="margin-top:34px;padding-top:18px;border-top:2px solid var(--line)">🔮 Previsioni per Cascina</h2>
+  el.innerHTML = staz + sezioneEcowitt(X, adesso, S) + `<h2 style="margin-top:34px;padding-top:18px;border-top:2px solid var(--line)">🔮 Previsioni per Cascina</h2>
   <p class="nota" style="margin-top:-6px">Queste non sono misure: sono le previsioni del modello Open-Meteo.</p>` + (X.om ? previsioni(c, X) : `<div class="card">Previsioni non disponibili in questo momento.</div>`);
 }
 
@@ -403,7 +427,7 @@ function previsioni(c, X) {
       <div class="s">💧 ${n(d.precipitation_sum[i])} mm · ${n(d.precipitation_probability_max[i], 0)} %</div>
       <div class="s">${frecc(d.wind_direction_10m_dominant[i])} ${n(d.wind_speed_10m_max[i], 0)} km/h · raffiche ${n(d.wind_gusts_10m_max[i], 0)}</div>
       <div class="s">UV ${n(d.uv_index_max[i])}</div></div>`; }).join("")}</div>
-  <div class="card nota" style="margin-top:20px">La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di Cascina. Fonti: stazione Davis <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (misure e webcam), <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (previsioni e qualità dell'aria).</div>`;
+  <div class="card nota" style="margin-top:20px">La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di Cascina. Fonti: stazione Davis <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (misure e webcam), <a href="https://www.ecowitt.net/" target="_blank" rel="noopener">Ecowitt</a> (stazioni vicine), <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (previsioni e qualità dell'aria).</div>`;
 }
 
 // linea verticale «adesso» nei grafici

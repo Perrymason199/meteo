@@ -224,21 +224,102 @@ def leggi_grafici(m, dt):
     return serie
 
 
+# ------------------------------------------------------------------ stazioni Ecowitt vicine (CLAUDE.md, eccezione 11)
+# Le 4 stazioni Ecowitt di privati entro 2 km dal centro di Cascina, scelte da Tommaso il 27/12/2026.
+# Si legge la mappa di ecowitt.net con l'account di Tommaso (segreti ECOWITT_ACCOUNT / ECOWITT_PASSWORD).
+# Sul sito vanno solo i valori meteo e la distanza: mai nomi, posizioni o sigle dei proprietari.
+ECOWITT = "https://www.ecowitt.net"
+ECO_ID = (229524, 75779, 337524, 189140)
+CENTRO = (43.676, 10.555)
+VARIABILI = ("temp", "humidity", "wind", "windgustmph", "pressure", "hourlyrainin", "dailyrainin")
+TUTTE = VARIABILI + ("pm25", "solarradiation", "weeklyrainin", "monthlyrainin", "yearlyrainin", "last24hrainin", "lightning_num")
+CHIAVI = {"temp": "temp", "humidity": "humidity", "wind": "speed", "windgustmph": "windgustmph", "pressure": "baromrelin",
+          "hourlyrainin": "hourlyrainin", "dailyrainin": "dailyrainin"}
+
+
+def distanza(lat, lon):
+    import math
+    r = math.radians
+    a = math.sin(r(lat - CENTRO[0]) / 2) ** 2 + math.cos(r(CENTRO[0])) * math.cos(r(lat)) * math.sin(r(lon - CENTRO[1]) / 2) ** 2
+    return round(2 * 6371 * math.asin(math.sqrt(a)), 1)
+
+
+def leggi_ecowitt():
+    import http.cookiejar, urllib.parse
+    account, password = os.environ.get("ECOWITT_ACCOUNT"), os.environ.get("ECOWITT_PASSWORD")
+    if not account or not password:
+        raise RuntimeError("mancano le credenziali Ecowitt")
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def post(percorso, campi):
+        req = urllib.request.Request(ECOWITT + percorso, data=urllib.parse.urlencode(campi).encode(), headers={"User-Agent": UA})
+        with op.open(req, timeout=40) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+
+    if str(post("/user/site/login", {"account": account, "password": password}).get("errcode")) != "0":
+        raise RuntimeError("accesso a Ecowitt non riuscito")
+    try:
+        staz = {}
+        for var in VARIABILI:
+            campi = {"deviceid": 0, "lngsw": 10.52, "latsw": 43.65, "lngne": 10.59, "latne": 43.70, "zoom": 13, "type": 1}
+            campi.update({v: ("select" if v == var else "reject") for v in TUTTE})
+            d = post("/index/get_geojson_data", campi)
+            for f in ((d.get("data_meter") or {}).get("features") or []):
+                pr = f.get("properties", {})
+                if pr.get("id") not in ECO_ID:
+                    continue
+                x = staz.setdefault(pr["id"], {})
+                if "distanza_km" not in x:
+                    lon, lat = map(float, f["geometry"]["coordinates"])
+                    x["distanza_km"] = distanza(lat, lon)
+                if pr.get("t"):
+                    x["ora"] = datetime.fromtimestamp(int(pr["t"]), ZoneInfo("Europe/Rome")).strftime("%Y-%m-%dT%H:%M")
+                k = CHIAVI[var]
+                v = pr.get(k + "_v")
+                x[var] = {"valore": numero(str(v)) if v not in (None, "", "-", "--") else None, "unita": pr.get(k + "_u")}
+                if var == "wind":
+                    x["direzione_gradi"] = pr.get("angle")
+    finally:
+        try:
+            post("/user/site/logout", {})
+        except Exception:
+            pass
+    return sorted(staz.values(), key=lambda s: s.get("distanza_km", 99))
+
+
 def main():
     adesso = datetime.now(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%dT%H:%M:%S")
+    doc = {"fonte": "Stazione Davis Meteo POP - Cascina", "url": PAGINA, "scaricato": adesso}
+    ok = 0
     try:
         staz, m, dt = leggi_stazione(scarica(PAGINA))
         staz.pop("originale", None)
-        serie = leggi_grafici(m, dt)
-    except Exception as e:          # niente pubblicazione: sul sito restano i dati del giro precedente
-        print("❌ stazione di Cascina:", e)
+        doc["stazione"], doc["serie_24h"] = staz, leggi_grafici(m, dt)
+        ok += 1
+        print("ok Davis", staz["aggiornamento"], staz["attuale"]["temperatura"], "°C;", len(doc["serie_24h"]), "grafici")
+    except Exception as e:
+        print("❌ stazione Davis di Cascina:", e)
+    try:
+        doc["ecowitt"] = leggi_ecowitt()
+        doc["ecowitt_scaricato"] = adesso
+        ok += 1
+        print("ok Ecowitt:", len(doc["ecowitt"]), "stazioni", [s.get("temp", {}).get("valore") for s in doc["ecowitt"]])
+    except Exception as e:
+        print("❌ stazioni Ecowitt:", str(e)[:200])
+    if "stazione" not in doc or "ecowitt" not in doc:      # quello che manca si prende dall'ultima pubblicazione
+        try:
+            with urllib.request.urlopen("https://perrymason199.github.io/meteo/dati/cascina.json?t=%d" % time.time(), timeout=30) as r:
+                prima = json.loads(r.read().decode("utf-8"))
+            for k in ("stazione", "serie_24h", "ecowitt", "ecowitt_scaricato"):
+                if k not in doc and k in prima:
+                    doc[k] = prima[k]
+        except Exception as e:
+            print("dati precedenti non disponibili:", e)
+    if not ok and "stazione" not in doc:
         return 1
-    doc = {"fonte": "Stazione Davis Meteo POP - Cascina", "url": PAGINA, "scaricato": adesso,
-           "stazione": staz, "serie_24h": serie}
     os.makedirs(os.path.dirname(USCITA), exist_ok=True)
     with open(USCITA, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
-    print("ok", staz["aggiornamento"], staz["attuale"]["temperatura"], "°C;", len(serie), "grafici")
     return 0
 
 

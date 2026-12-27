@@ -1,5 +1,5 @@
 # Sito Meteo: ogni 10 minuti circa legge la stazione Meteo POP di Cascina (sola lettura)
-# e ripubblica il sito con i dati freschi in dati/cascina.json (CLAUDE.md, eccezione 11).
+# e le 4 stazioni Ecowitt entro 2 km, poi ripubblica il sito con i dati freschi in dati/cascina.json (CLAUDE.md, eccezione 11).
 name: Stazione di Cascina
 
 on:
@@ -27,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Legge la stazione
+        env:
+          ECOWITT_ACCOUNT: ${{ secrets.ECOWITT_ACCOUNT }}
+          ECOWITT_PASSWORD: ${{ secrets.ECOWITT_PASSWORD }}
         run: |
           python3 -I stazione.py || {
             echo "Stazione non letta: tengo i dati pubblicati l'ultima volta"
