@@ -81,6 +81,8 @@ th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
 .legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
 .legenda i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 .grafico { touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.grafico.piccolo { cursor: pointer; }
+.tocca-graf { margin-left: auto; color: var(--accent); }
 .apri { float: right; border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 8px; padding: 4px 11px; font: 600 12.5px var(--f-body); cursor: pointer; min-height: 30px; }
 .apri:hover { border-color: var(--accent); }
 .giorno, .tile[data-giorno] { cursor: pointer; }
@@ -258,11 +260,12 @@ function grafico(serie, o = {}) {
   const id = "g" + Math.random().toString(36).slice(2, 8);
   GRAFICI[id] = { serie, X, Y, x0, x1, W, L, R, T, B, H, unita: o.unita || "", dec: o.dec ?? 1, giorni: ore > 54, args: [serie, o] };
   const leg = serie.map(s => `<span><i style="background:${s.colore};${s.tratteggio ? "opacity:.6" : ""}"></i>${esc(s.nome)}</span>`).join("");
-  return `${o.titolo ? `<h3>${o.grande ? "" : `<button class="apri" data-apri="${id}" aria-label="Apri il grafico in grande">⤢ Apri</button>`}${o.grande ? esc(o.titolo) : `<span data-apri="${id}" style="cursor:pointer">${esc(o.titolo)}</span>`}</h3>` : ""}<div class="legenda">${leg}</div><div class="grafico" data-g="${id}"><svg viewBox="0 0 ${W} ${H}">${g}<line class="cursore" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div></div>`;
+  return `${o.titolo ? `<h3>${o.grande ? esc(o.titolo) : `<span data-apri="${id}" style="cursor:pointer">${esc(o.titolo)}</span>`}</h3>` : ""}<div class="legenda">${leg}${o.grande ? "" : `<span class="tocca-graf">⤢ tocca per aprire</span>`}</div><div class="grafico${o.grande ? "" : " piccolo"}" data-g="${id}"${o.grande ? "" : ` role="button" tabindex="0" aria-label="Apri il grafico in grande"`}><svg viewBox="0 0 ${W} ${H}">${g}<line class="cursore" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div></div>`;
 }
 function niceStep(x) { const e = Math.pow(10, Math.floor(Math.log10(Math.max(x, 1e-9)))); const f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
 const GRAFICI = {};
 function suGrafico(ev) {
+  if (ev.pointerType && ev.pointerType !== "mouse" && ev.target.closest && ev.target.closest(".grafico.piccolo")) return;
   const box = ev.target.closest && ev.target.closest(".grafico"); document.querySelectorAll(".grafico .tip").forEach(t => { if (!box || !box.contains(t)) t.style.display = "none"; });
   document.querySelectorAll(".grafico .cursore").forEach(c => { if (!box || !box.contains(c)) c.setAttribute("opacity", 0); });
   if (!box) return; const G = GRAFICI[box.dataset.g]; if (!G) return;
@@ -512,6 +515,7 @@ function apriGiorno(giorno) {
 document.addEventListener("click", ev => {
   if (ev.target.closest("#ricarica")) { ricarica(); return; }
   const b = ev.target.closest("[data-apri]"); if (b) { ev.preventDefault(); apriGrafico(b.dataset.apri); return; }
+  const gp = ev.target.closest(".grafico.piccolo"); if (gp) { apriGrafico(gp.dataset.g); return; }
   const v = ev.target.closest("[data-vai]"); if (v) { if (v.dataset.vai) apriGiorno(v.dataset.vai); return; }
   if (ev.target.closest("#finestra .chiudi") || ev.target === FIN) { chiudiFinestra(); return; }
   const gi = ev.target.closest("[data-giorno]"); if (gi && !ev.target.closest("#finestra")) apriGiorno(gi.dataset.giorno);
@@ -519,6 +523,7 @@ document.addEventListener("click", ev => {
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && FIN.classList.contains("aperta")) chiudiFinestra();
   else if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches("[data-giorno]")) { ev.preventDefault(); apriGiorno(ev.target.dataset.giorno); }
+  else if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches(".grafico.piccolo")) { ev.preventDefault(); apriGrafico(ev.target.dataset.g); }
   else if (FIN.classList.contains("aperta") && finestraAperta && finestraAperta.tipo === "giorno" && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
     const btn = FIN.querySelectorAll("[data-vai]")[ev.key === "ArrowLeft" ? 0 : 1]; if (btn && btn.dataset.vai) apriGiorno(btn.dataset.vai); }
 });
