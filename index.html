@@ -80,6 +80,20 @@ th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
 .grafico .et { fill: var(--muted); font-size: 11px; font-family: var(--f-body); }
 .legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
 .legenda i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.grafico { touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.apri { float: right; border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 8px; padding: 4px 11px; font: 600 12.5px var(--f-body); cursor: pointer; min-height: 30px; }
+.apri:hover { border-color: var(--accent); }
+.giorno, .tile[data-giorno] { cursor: pointer; }
+.giorno:hover, .giorno:focus-visible, .tile[data-giorno]:hover { border-color: var(--accent); outline: none; }
+.giorno .tocca { font-size: 11.5px; color: var(--accent); margin-top: 4px; }
+#finestra { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50; display: none; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: max(10px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom)); }
+#finestra.aperta { display: block; }
+#finestra .box { background: var(--panel); border-radius: 16px; max-width: 1100px; margin: 0 auto; padding: 0 14px 16px; }
+#finestra .testa { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; background: var(--panel); padding: 12px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 12px; z-index: 4; }
+#finestra .testa h3 { margin: 0; flex: 1; font-size: 16px; }
+#finestra .testa button { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 10px; min-width: 44px; min-height: 40px; font: 600 15px var(--f-body); cursor: pointer; }
+#finestra .testa .chiudi { font-size: 20px; }
+body.bloccato { overflow: hidden; }
 .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 3; }
 .barra-sel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 select, input[type=date] { font: 14px var(--f-body); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
@@ -201,7 +215,7 @@ function pioggiaGiorno(lista) { const s = stat(lista, "pioggia_oggi"); return s.
 
 // ======================================================================= grafici SVG
 function grafico(serie, o = {}) {
-  const W = 900, H = o.alto || 230, L = 50, R = 12, T = 12, B = 28;
+  const W = o.largo || 900, H = o.alto || 230, L = 50, R = 12, T = 12, B = 28;
   const pts = serie.flatMap(s => s.punti.filter(p => p[1] !== null && !isNaN(p[1])));
   if (!pts.length) return `<p class="nota">Nessun dato per questo periodo.</p>`;
   const x0 = o.da ?? Math.min(...pts.map(p => p[0])), x1 = o.a ?? Math.max(...pts.map(p => p[0]));
@@ -232,13 +246,13 @@ function grafico(serie, o = {}) {
     }
   }
   const id = "g" + Math.random().toString(36).slice(2, 8);
-  GRAFICI[id] = { serie, X, Y, x0, x1, W, L, R, T, B, H, unita: o.unita || "", dec: o.dec ?? 1, giorni: ore > 54 };
+  GRAFICI[id] = { serie, X, Y, x0, x1, W, L, R, T, B, H, unita: o.unita || "", dec: o.dec ?? 1, giorni: ore > 54, args: [serie, o] };
   const leg = serie.map(s => `<span><i style="background:${s.colore};${s.tratteggio ? "opacity:.6" : ""}"></i>${esc(s.nome)}</span>`).join("");
-  return `${o.titolo ? `<h3>${esc(o.titolo)}</h3>` : ""}<div class="legenda">${leg}</div><div class="grafico" data-g="${id}"><svg viewBox="0 0 ${W} ${H}">${g}<line class="cursore" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div></div>`;
+  return `${o.titolo ? `<h3>${o.grande ? "" : `<button class="apri" data-apri="${id}" aria-label="Apri il grafico in grande">⤢ Apri</button>`}${esc(o.titolo)}</h3>` : ""}<div class="legenda">${leg}</div><div class="grafico" data-g="${id}"><svg viewBox="0 0 ${W} ${H}">${g}<line class="cursore" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div></div>`;
 }
 function niceStep(x) { const e = Math.pow(10, Math.floor(Math.log10(Math.max(x, 1e-9)))); const f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
 const GRAFICI = {};
-document.addEventListener("mousemove", ev => {
+function suGrafico(ev) {
   const box = ev.target.closest && ev.target.closest(".grafico"); document.querySelectorAll(".grafico .tip").forEach(t => { if (!box || !box.contains(t)) t.style.display = "none"; });
   document.querySelectorAll(".grafico .cursore").forEach(c => { if (!box || !box.contains(c)) c.setAttribute("opacity", 0); });
   if (!box) return; const G = GRAFICI[box.dataset.g]; if (!G) return;
@@ -253,7 +267,8 @@ document.addEventListener("mousemove", ev => {
   tip.innerHTML = `<div class="nota">${G.giorni ? GSETT[d.getDay()] + " " + data(d) + " " : ""}${ora(d)}</div>${righe}`; tip.style.display = "block";
   const px = ev.clientX - box.getBoundingClientRect().left; tip.style.left = Math.min(px + 14, box.clientWidth - tip.offsetWidth - 4) + "px"; tip.style.top = "30px";
   const c = box.querySelector(".cursore"); c.setAttribute("x1", G.X(tt)); c.setAttribute("x2", G.X(tt)); c.setAttribute("opacity", .5);
-});
+}
+["pointermove", "pointerdown"].forEach(t => document.addEventListener(t, suGrafico));
 const punti = (lista, campo) => lista.map(c => [tms(c.ora), c[campo] ?? null]);
 
 async function scarica(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
@@ -311,12 +326,12 @@ function disegna() {
   <div class="card">${grafico([{ nome: "Raffiche", colore: "var(--c-raff)", punti: pt("wind_gusts_10m"), salto: 2 * 3600000 }, { nome: "Vento", colore: "var(--c-vento)", punti: pt("wind_speed_10m"), salto: 2 * 3600000 }], { titolo: "Vento (km/h)", unita: "km/h", zero: true, span: 10, da: t0, a: t1, adesso: adesso.getTime() })}</div>
   <h2>Prossimi giorni</h2>
   <div class="giorni">${giorni.map(i => { const g = new Date(d.time[i] + "T12:00"), x = wmo(d.weather_code[i]);
-    return `<div class="giorno"><div><b>${d.time[i] === oggi ? "Oggi" : GSETT[g.getDay()]}</b> <span class="nota">${p2(g.getDate())}/${p2(g.getMonth() + 1)}</span></div>
+    return `<div class="giorno" data-giorno="${d.time[i]}" tabindex="0" role="button" aria-label="Dettagli ora per ora"><div><b>${d.time[i] === oggi ? "Oggi" : GSETT[g.getDay()]}</b> <span class="nota">${p2(g.getDate())}/${p2(g.getMonth() + 1)}</span></div>
       <div class="ico" title="${esc(x.testo)}">${x.ico}</div><div class="s">${esc(x.testo)}</div>
       <div class="tt"><span>${n(d.temperature_2m_min[i], 0)}°</span> / ${n(d.temperature_2m_max[i], 0)}°</div>
       <div class="s">💧 ${n(d.precipitation_sum[i])} mm · ${n(d.precipitation_probability_max[i], 0)} %</div>
       <div class="s">${frecc(d.wind_direction_10m_dominant[i])} ${n(d.wind_speed_10m_max[i], 0)} km/h · raffiche ${n(d.wind_gusts_10m_max[i], 0)}</div>
-      <div class="s">UV ${n(d.uv_index_max[i])}</div></div>`; }).join("")}</div>
+      <div class="s">UV ${n(d.uv_index_max[i])}</div><div class="tocca">Ora per ora ›</div></div>`; }).join("")}</div>
   <div class="card nota" style="margin-top:20px">Dati scaricati dal tuo telefono o computer adesso, direttamente dalle fonti: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (modelli meteo e qualità dell'aria)${c.vicine ? `, <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (stazioni e webcam)` : ""}. La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di ${c.nome}.</div>`;
 }
 
@@ -410,7 +425,7 @@ function previsioni(c, X) {
   return `
   <div class="card"><h3>Prossime ore</h3>${idx.filter(i => tms(h.time[i]) > t0).slice(0, 8).map(i => { const t = new Date(h.time[i]), x = wmo(h.weather_code[i], h.is_day[i] === 0); return `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0"><span>${ora(t)} ${x.ico} <span class="nota">${esc(x.testo)}</span></span><span>${n(h.temperature_2m[i], 0)} °C</span><span class="nota">💧 ${n(h.precipitation_probability[i], 0)} % · ${n(h.wind_speed_10m[i], 0)} km/h</span></div>`; }).join("")}</div>
   <div class="tiles">
-    <div class="tile"><div class="k">Pioggia prevista oggi</div><div class="v">${iO >= 0 ? n(d.precipitation_sum[iO]) : "–"} <small>mm</small></div><div class="s">${iO >= 0 ? `probabilità ${n(d.precipitation_probability_max[iO], 0)} %` : ""}</div></div>
+    <div class="tile" data-giorno="${oggi}" tabindex="0" role="button"><div class="k">Pioggia prevista oggi ›</div><div class="v">${iO >= 0 ? n(d.precipitation_sum[iO]) : "–"} <small>mm</small></div><div class="s">${iO >= 0 ? `probabilità ${n(d.precipitation_probability_max[iO], 0)} %` : ""}</div></div>
     <div class="tile"><div class="k">Indice UV previsto</div><div class="v">${n(cur.uv_index)}</div><div class="s"><span class="badge ${uvC}">${uvT}</span>${iO >= 0 ? ` · massimo oggi ${n(d.uv_index_max[iO])}` : ""}</div></div>
     <div class="tile"><div class="k">Qualità dell'aria</div><div class="v">${Q ? n(Q.european_aqi, 0) : "–"} <small>AQI</small></div><div class="s"><span class="badge ${aC}">${aT}</span>${Q ? ` PM2,5 ${n(Q.pm2_5)} µg/m³` : ""}</div></div>
     <div class="tile"><div class="k">Sole</div><div class="v">${iO >= 0 ? ora(new Date(d.sunrise[iO])) + " – " + ora(new Date(d.sunset[iO])) : "–"}</div><div class="s">${iO >= 0 ? "ore di luce " + Math.floor(d.daylight_duration[iO] / 3600) + " h " + p2(Math.round(d.daylight_duration[iO] % 3600 / 60)) + " min" : ""}</div></div>
@@ -421,20 +436,85 @@ function previsioni(c, X) {
     ${grafico([{ nome: "Probabilità di pioggia", colore: "var(--c-pioggia)", punti: pt("precipitation_probability"), dec: 0, salto: 2 * 3600000 }, { nome: "Vento", colore: "var(--c-vento)", punti: pt("wind_speed_10m"), dec: 0, spessore: 1.4, salto: 2 * 3600000 }], { titolo: "Probabilità di pioggia (%) e vento previsto (km/h)", dec: 0, zero: true, minimo: 100, alto: 170, da: t0, a: t1 })}</div>
   <h3>Prossimi giorni</h3>
   <div class="giorni">${giorni.map(i => { const g = new Date(d.time[i] + "T12:00"), x = wmo(d.weather_code[i]);
-    return `<div class="giorno"><div><b>${d.time[i] === oggi ? "Oggi" : GSETT[g.getDay()]}</b> <span class="nota">${p2(g.getDate())}/${p2(g.getMonth() + 1)}</span></div>
+    return `<div class="giorno" data-giorno="${d.time[i]}" tabindex="0" role="button" aria-label="Dettagli ora per ora"><div><b>${d.time[i] === oggi ? "Oggi" : GSETT[g.getDay()]}</b> <span class="nota">${p2(g.getDate())}/${p2(g.getMonth() + 1)}</span></div>
       <div class="ico" title="${esc(x.testo)}">${x.ico}</div><div class="s">${esc(x.testo)}</div>
       <div class="tt"><span>${n(d.temperature_2m_min[i], 0)}°</span> / ${n(d.temperature_2m_max[i], 0)}°</div>
       <div class="s">💧 ${n(d.precipitation_sum[i])} mm · ${n(d.precipitation_probability_max[i], 0)} %</div>
       <div class="s">${frecc(d.wind_direction_10m_dominant[i])} ${n(d.wind_speed_10m_max[i], 0)} km/h · raffiche ${n(d.wind_gusts_10m_max[i], 0)}</div>
-      <div class="s">UV ${n(d.uv_index_max[i])}</div></div>`; }).join("")}</div>
+      <div class="s">UV ${n(d.uv_index_max[i])}</div><div class="tocca">Ora per ora ›</div></div>`; }).join("")}</div>
   <div class="card nota" style="margin-top:20px">La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di Cascina. Fonti: stazione Davis <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (misure e webcam), <a href="https://www.ecowitt.net/" target="_blank" rel="noopener">Ecowitt</a> (stazioni vicine), <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (previsioni e qualità dell'aria).</div>`;
 }
 
 // linea verticale «adesso» nei grafici
 const graficoBase = grafico;
 grafico = (serie, o = {}) => { let s = graficoBase(serie, o); if (o.adesso && o.da !== undefined && o.a !== undefined) {
-  const W = 900, L = 50, R = 12, T = 12, B = 28, H = o.alto || 230, x = L + (o.adesso - o.da) / (o.a - o.da) * (W - L - R);
+  const W = o.largo || 900, L = 50, R = 12, T = 12, B = 28, H = o.alto || 230, x = L + (o.adesso - o.da) / (o.a - o.da) * (W - L - R);
   s = s.replace('<line class="cursore"', `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 3"/><line class="cursore"`); } return s; };
+
+
+// ======================================================================= finestra «apri in grande» (grafici e giorni)
+const FIN = document.createElement("div"); FIN.id = "finestra"; FIN.setAttribute("role", "dialog"); FIN.setAttribute("aria-modal", "true"); document.body.appendChild(FIN);
+let finestraAperta = null;
+function apriFinestra(titolo, corpo, extra = "") {
+  FIN.innerHTML = `<div class="box"><div class="testa">${extra}<h3>${esc(titolo)}</h3><button class="chiudi" aria-label="Chiudi">✕</button></div>${corpo}</div>`;
+  FIN.classList.add("aperta"); document.body.classList.add("bloccato"); FIN.scrollTop = 0;
+}
+function chiudiFinestra() { FIN.classList.remove("aperta"); document.body.classList.remove("bloccato"); FIN.innerHTML = ""; finestraAperta = null; }
+const misuraGrande = () => ({ largo: Math.max(340, Math.min(1060, window.innerWidth - 50)), alto: Math.max(260, Math.min(460, Math.round(window.innerHeight * 0.55))) });
+function apriGrafico(id) {
+  const G = GRAFICI[id]; if (!G) return;
+  const [serie, o] = G.args;
+  finestraAperta = { tipo: "grafico", serie, o };
+  apriFinestra(o.titolo || "Grafico", `<div class="card" style="margin:0">${grafico(serie, { ...o, ...misuraGrande(), titolo: undefined, grande: true })}</div>
+    <p class="nota">Tocca o trascina il dito sul grafico (con il mouse: passaci sopra) per leggere i valori ora per ora.</p>`);
+}
+function apriGiorno(giorno) {
+  const c = CITTA[citta], om = DATI[citta] && DATI[citta].om; if (!om) return;
+  const d = om.daily, h = om.hourly, k = d.time.indexOf(giorno); if (k < 0) return;
+  const idx = h.time.map((t, i) => i).filter(i => h.time[i].slice(0, 10) === giorno);
+  const pt = key => idx.map(i => [tms(h.time[i]), h[key][i]]);
+  const da = tms(giorno + "T00:00"), a = da + 24 * 3600000, adesso = oraIn(c.tz).getTime();
+  const g = new Date(giorno + "T12:00"), x = wmo(d.weather_code[k]), M = misuraGrande(), dim = { largo: M.largo, alto: Math.min(M.alto, 300) };
+  const ora0 = adesso >= da && adesso <= a ? { adesso } : {};
+  const prima = k > 0 && d.time[k - 1] >= iso(oraIn(c.tz)) ? d.time[k - 1] : null, dopo = k < d.time.length - 1 ? d.time[k + 1] : null;
+  const righe = idx.map(i => { const t = new Date(h.time[i]), w = wmo(h.weather_code[i], h.is_day[i] === 0), passata = tms(h.time[i]) < adesso - 3600000;
+    return `<tr${passata ? ' style="opacity:.5"' : ""}><td style="text-align:left"><b>${ora(t)}</b></td><td style="text-align:left">${w.ico} <span class="nota">${esc(w.testo)}</span></td>
+      <td><b>${n(h.temperature_2m[i], 1)} °C</b></td><td>${n(h.apparent_temperature[i], 1)} °C</td><td>${n(h.precipitation[i], 1)} mm</td><td>${n(h.precipitation_probability[i], 0)} %</td>
+      <td>${frecc(h.wind_direction_10m[i])} ${n(h.wind_speed_10m[i], 0)} km/h</td><td>${n(h.wind_gusts_10m[i], 0)} km/h</td><td>${n(h.cloud_cover[i], 0)} %</td></tr>`; }).join("");
+  finestraAperta = { tipo: "giorno", giorno };
+  const nav = `<button data-vai="${prima || ""}" ${prima ? "" : "disabled"} aria-label="Giorno prima">‹</button><button data-vai="${dopo || ""}" ${dopo ? "" : "disabled"} aria-label="Giorno dopo">›</button>`;
+  apriFinestra(`${giorno === iso(oraIn(c.tz)) ? "Oggi" : GSETT[g.getDay()]} ${data(g)} · ${c.nome}`, `
+    <div class="tiles" style="margin-top:0">
+      <div class="tile"><div class="k">Cielo</div><div class="v" style="font-size:26px">${x.ico}</div><div class="s">${esc(x.testo)}</div></div>
+      <div class="tile"><div class="k">Minima / massima</div><div class="v">${n(d.temperature_2m_min[k], 0)}° / ${n(d.temperature_2m_max[k], 0)}°</div><div class="s">previste</div></div>
+      <div class="tile"><div class="k">Pioggia prevista</div><div class="v">${n(d.precipitation_sum[k])} <small>mm</small></div><div class="s">probabilità ${n(d.precipitation_probability_max[k], 0)} %</div></div>
+      <div class="tile"><div class="k">Vento</div><div class="v">${n(d.wind_speed_10m_max[k], 0)} <small>km/h</small></div><div class="s">${frecc(d.wind_direction_10m_dominant[k])} raffiche ${n(d.wind_gusts_10m_max[k], 0)} km/h</div></div>
+      <div class="tile"><div class="k">Sole</div><div class="v">${ora(new Date(d.sunrise[k]))} – ${ora(new Date(d.sunset[k]))}</div><div class="s">UV massimo ${n(d.uv_index_max[k])}</div></div>
+    </div>
+    <div class="card">${grafico([{ nome: "Temperatura", colore: "var(--c-temp)", punti: pt("temperature_2m"), salto: 2 * 3600000 }, { nome: "Percepita", colore: "var(--c-perc)", punti: pt("apparent_temperature"), tratteggio: true, spessore: 1.4, salto: 2 * 3600000 }],
+      { titolo: "Temperatura prevista (°C)", unita: "°C", da, a, grande: true, ...dim, ...ora0 })}</div>
+    <div class="card">${grafico([{ nome: "Pioggia (mm per ora)", colore: "var(--c-pioggia)", punti: pt("precipitation"), barre: true, unita: "mm" }], { titolo: "Pioggia prevista (mm per ora)", unita: "mm", zero: true, span: 1, da, a, grande: true, ...dim, alto: 200, ...ora0 })}
+      ${grafico([{ nome: "Probabilità di pioggia", colore: "var(--c-pioggia)", punti: pt("precipitation_probability"), dec: 0, salto: 2 * 3600000 }, { nome: "Vento", colore: "var(--c-vento)", punti: pt("wind_speed_10m"), dec: 0, spessore: 1.4, salto: 2 * 3600000 }], { titolo: "Probabilità di pioggia (%) e vento (km/h)", dec: 0, zero: true, minimo: 100, da, a, grande: true, ...dim, alto: 200, ...ora0 })}</div>
+    <h3>Ora per ora</h3>
+    <div class="card scroll"><table><tr><th style="text-align:left">Ora</th><th style="text-align:left">Cielo</th><th>Temp.</th><th>Percepita</th><th>Pioggia</th><th>Prob.</th><th>Vento</th><th>Raffiche</th><th>Nuvole</th></tr>${righe}</table></div>
+    <p class="nota">Previsioni del modello Open-Meteo, nell'ora di ${c.nome}. Le ore già passate sono più chiare.</p>`, nav);
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-apri]"); if (b) { ev.preventDefault(); apriGrafico(b.dataset.apri); return; }
+  const v = ev.target.closest("[data-vai]"); if (v) { if (v.dataset.vai) apriGiorno(v.dataset.vai); return; }
+  if (ev.target.closest("#finestra .chiudi") || ev.target === FIN) { chiudiFinestra(); return; }
+  const gi = ev.target.closest("[data-giorno]"); if (gi && !ev.target.closest("#finestra")) apriGiorno(gi.dataset.giorno);
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && FIN.classList.contains("aperta")) chiudiFinestra();
+  else if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches("[data-giorno]")) { ev.preventDefault(); apriGiorno(ev.target.dataset.giorno); }
+  else if (FIN.classList.contains("aperta") && finestraAperta && finestraAperta.tipo === "giorno" && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+    const btn = FIN.querySelectorAll("[data-vai]")[ev.key === "ArrowLeft" ? 0 : 1]; if (btn && btn.dataset.vai) apriGiorno(btn.dataset.vai); }
+});
+let rotazione = null;
+window.addEventListener("resize", () => { clearTimeout(rotazione); rotazione = setTimeout(() => {   // iPhone girato: ridisegna la finestra alla nuova larghezza
+  if (!finestraAperta) return; if (finestraAperta.tipo === "giorno") apriGiorno(finestraAperta.giorno);
+  else apriFinestra(finestraAperta.o.titolo || "Grafico", `<div class="card" style="margin:0">${grafico(finestraAperta.serie, { ...finestraAperta.o, ...misuraGrande(), titolo: undefined, grande: true })}</div>`); }, 250); });
 
 // ======================================================================= scaricamento e aggiornamento automatico
 async function aggiorna(nome) {
