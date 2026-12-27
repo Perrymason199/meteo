@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meteo Cascina e Contagem</title>
+<meta name="description" content="Meteo in tempo reale di Cascina (Pisa) e Contagem (Minas Gerais): condizioni attuali, stazioni vicine, webcam, previsioni e qualità dell'aria.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Meteo">
+<meta name="theme-color" content="#2f5f8a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9B%85%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+:root {
+  --bg: #f1f4f6; --panel: #ffffff; --ink: #1b2026; --muted: #5f6b76; --line: #dde3e8; --chip: #e7ecf0;
+  --accent: #2f5f8a; --accent-ink: #ffffff;
+  --ok: #1d7a46; --ok-bg: #e3f3e8; --warn: #8a5a00; --warn-bg: #fdf1d8; --bad: #b3261e; --bad-bg: #fbe5e3;
+  --c-temp: #d0552c; --c-rug: #2a7ab0; --c-perc: #8e5cc0; --c-umid: #198a7a; --c-press: #56606b;
+  --c-vento: #2f5f8a; --c-raff: #8fb0d6; --c-pioggia: #2a6fd0; --c-fwi: #c07a12; --c-hi: #c0435a; --c-mod: #7a8794;
+  --f-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #111417; --panel: #1a1f24; --ink: #edf1f4; --muted: #9aa6b1; --line: #2c333a; --chip: #252c33;
+  --accent: #8fc0ec; --accent-ink: #0d1722;
+  --ok: #6fd49a; --ok-bg: #173323; --warn: #f0c36a; --warn-bg: #3a2e12; --bad: #ff8a80; --bad-bg: #3d1a18;
+  --c-temp: #ff8a5c; --c-rug: #6cb6ea; --c-perc: #c29cf0; --c-umid: #4fd1bd; --c-press: #b5c0cb;
+  --c-vento: #8fc0ec; --c-raff: #4f6f94; --c-pioggia: #6aa5ff; --c-fwi: #f0b450; --c-hi: #ff8aa0; --c-mod: #8d99a5;
+  color-scheme: dark } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 16px 0; position: sticky; top: 0; z-index: 5; }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; max-width: 1100px; margin: 0 auto; justify-content: space-between; }
+.brand b { font: 700 20px var(--f-display); }
+.brand span { color: var(--muted); font-size: 13px; }
+nav { display: flex; gap: 6px; padding: 10px 0 12px; max-width: 1100px; margin: 0 auto; overflow-x: auto; }
+nav button, .btn { font: 600 14px var(--f-body); color: var(--ink); background: var(--chip); border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+nav button[aria-current="page"], .btn.primario { background: var(--accent); color: var(--accent-ink); }
+.btn:disabled { opacity: .6; cursor: default; }
+main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 60px; }
+section[hidden] { display: none; }
+h2 { font: 700 18px var(--f-display); margin: 24px 0 10px; }
+h2:first-child { margin-top: 4px; }
+h3 { font: 600 15px var(--f-display); margin: 0 0 8px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+.nota { color: var(--muted); font-size: 13px; }
+.grid2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
+@media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+.hero { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.hero .t { font: 700 64px/1 var(--f-display); letter-spacing: -2px; }
+.hero .t small { font-size: 26px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+.hero .desc { font-size: 15px; }
+.hero .desc b { font-family: var(--f-display); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin: 12px 0; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.tile .k { color: var(--muted); font-size: 12.5px; }
+.tile .v { font: 700 22px/1.25 var(--f-display); }
+.tile .v small { font-size: 13px; color: var(--muted); font-weight: 600; }
+.tile .s { font-size: 12.5px; color: var(--muted); }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
+.badge.ok { background: var(--ok-bg); color: var(--ok); } .badge.warn { background: var(--warn-bg); color: var(--warn); } .badge.bad { background: var(--bad-bg); color: var(--bad); }
+.webcam { width: 100%; border-radius: 10px; display: block; background: var(--chip); aspect-ratio: 16/9; object-fit: cover; }
+.freccia { display: inline-block; transition: transform .3s; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.scroll { overflow-x: auto; }
+.giorni { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.giorno { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; text-align: center; }
+.giorno .ico { font-size: 34px; line-height: 1.2; }
+.giorno .tt { font: 700 17px var(--f-display); }
+.giorno .tt span { color: var(--c-rug); }
+.giorno .s { font-size: 12.5px; color: var(--muted); }
+.grafico { position: relative; }
+.grafico svg { width: 100%; height: auto; display: block; }
+.grafico .asse { stroke: var(--line); }
+.grafico .et { fill: var(--muted); font-size: 11px; font-family: var(--f-body); }
+.legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.legenda i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 3; }
+.barra-sel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+select, input[type=date] { font: 14px var(--f-body); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.fonti li { margin: 2px 0; }
+.err { color: var(--bad); }
+.record { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.record ul { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.record li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 3px 0; }
+.record li span { color: var(--muted); }
+header { padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
+main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+.webcam { aspect-ratio: auto; }
+.vivo { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }
+.caricando { opacity: .55; transition: opacity .2s; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div><b>Meteo</b> <span id="sottotitolo"></span></div><span id="freschezza"></span></div>
+  <nav id="nav">
+    <button data-c="cascina" aria-current="page">Cascina</button>
+    <button data-c="contagem">Contagem</button>
+  </nav>
+</header>
+<main id="main"><div class="card">Carico i dati…</div></main>
+<script>
+"use strict";
+// ======================================================================= città
+const CITTA = {
+  cascina: { nome: "Cascina", zona: "Pisa, Toscana", lat: 43.676, lon: 10.555, tz: "Europe/Rome", vicine: true,
+    webcam: "https://www.meteopop.it/stazione_meteo_cascina/view_webcam.php", stazione: "https://www.meteopop.it/stazione-meteo-cascina/" },
+  contagem: { nome: "Contagem", zona: "Minas Gerais, Brasile", lat: -19.9317, lon: -44.0539, tz: "America/Sao_Paulo", vicine: false }
+};
+const OM = c => `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&timezone=${encodeURIComponent(c.tz)}&past_days=1&forecast_days=7`
+  + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index"
+  + "&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation_probability,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day"
+  + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration,sunshine_duration,uv_index_max";
+const ARIA = c => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${c.lat}&longitude=${c.lon}&timezone=${encodeURIComponent(c.tz)}&forecast_days=2`
+  + "&current=european_aqi,us_aqi,pm10,pm2_5,ozone,nitrogen_dioxide&hourly=european_aqi";
+const VICINE = c => `https://www.meteopop.it/wp-json/meteopop-observations/v1/nearest?lat=${c.lat}&lon=${c.lon}`;
+
+// ora della città: gli orari di Open-Meteo sono nell'ora locale della città, ovunque si apra la pagina
+const oraIn = tz => new Date(new Date().toLocaleString("sv-SE", { timeZone: tz }).replace(" ", "T"));
+const inCitta = (iso, tz) => new Date(new Date(iso).toLocaleString("sv-SE", { timeZone: tz }).replace(" ", "T"));   // istante assoluto → ora della città
+
+// ======================================================================= formati italiani
+const NF = {};
+function n(v, dec = 1) {
+  if (v === null || v === undefined || isNaN(v)) return "–";
+  const k = dec; NF[k] = NF[k] || new Intl.NumberFormat("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return NF[k].format(v);
+}
+const p2 = x => String(x).padStart(2, "0");
+const data = d => p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear();
+const ora = d => p2(d.getHours()) + ":" + p2(d.getMinutes());
+const dataOra = d => data(d) + " " + ora(d);
+const iso = d => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+const GSETT = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tms = s => s ? new Date(s).getTime() : NaN;
+
+// ======================================================================= traduzioni e classi
+const SETTORI = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"];
+const settore = g => g === null || g === undefined || isNaN(g) ? "–" : SETTORI[Math.round(((g % 360) + 360) % 360 / 22.5) % 16];
+const NOMI_VENTO = { N: "Tramontana", NE: "Grecale", E: "Levante", SE: "Scirocco", S: "Ostro", SO: "Libeccio", O: "Ponente", NO: "Maestrale" };
+function nomeVento(g) { if (g === null || isNaN(g)) return ""; const s = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(((g % 360) + 360) % 360 / 45) % 8]; return NOMI_VENTO[s]; }
+const frecc = g => g === null || g === undefined || isNaN(g) ? "" : `<span class="freccia" style="transform:rotate(${g + 180}deg)" title="vento da ${settore(g)}">↑</span>`;
+function beaufort(kmh) {
+  if (kmh === null || isNaN(kmh)) return "";
+  const lim = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+  const nomi = ["Calma", "Bava di vento", "Brezza leggera", "Brezza tesa", "Vento moderato", "Vento teso", "Vento fresco", "Vento forte", "Burrasca moderata", "Burrasca forte", "Tempesta", "Fortunale", "Uragano"];
+  let i = 0; while (i < lim.length && kmh >= lim[i]) i++; return nomi[i];
+}
+const TEND_P = { "rising slowly": "in lento aumento", "rising rapidly": "in rapido aumento", "rising": "in aumento", "falling slowly": "in lenta diminuzione", "falling rapidly": "in rapida diminuzione", "falling": "in diminuzione", "steady": "stabile" };
+const TRAD_DAVIS = [
+  [/Forecast requires 3 hours of recent data/i, "Servono 3 ore di dati recenti"], [/Mostly clear/i, "Prevalentemente sereno"], [/Partly cloudy/i, "Parzialmente nuvoloso"],
+  [/Mostly cloudy/i, "Molto nuvoloso"], [/Increasing clouds/i, "Nuvolosità in aumento"], [/Clearing/i, "Schiarite"],
+  [/with little temperature change/i, "con temperature stabili"], [/and cooler/i, "e più freddo"], [/and warmer/i, "e più caldo"], [/cooler/i, "più freddo"], [/warmer/i, "più caldo"],
+  [/Precipitation possible within 6 to 12 hours/i, "Possibili precipitazioni entro 6-12 ore"], [/Precipitation possible within 12 hours/i, "Possibili precipitazioni entro 12 ore"],
+  [/Precipitation possible within 12 to 24 hours/i, "Possibili precipitazioni entro 12-24 ore"], [/Precipitation possible within 24 to 48 hours/i, "Possibili precipitazioni entro 24-48 ore"],
+  [/Precipitation possible within 48 hours/i, "Possibili precipitazioni entro 48 ore"], [/Precipitation possible/i, "Possibili precipitazioni"],
+  [/Precipitation likely/i, "Precipitazioni probabili"], [/Precipitation continuing/i, "Precipitazioni persistenti"], [/Precipitation ending within (\d+) hours/i, "Fine delle precipitazioni entro $1 ore"],
+  [/Precipitation ending in (\d+) to (\d+) hours/i, "Fine delle precipitazioni tra $1 e $2 ore"], [/Precipitation and windy/i, "Precipitazioni e vento"],
+  [/possibly heavy at times/i, "a tratti forti"], [/Increasing winds/i, "Vento in aumento"], [/Windy/i, "Ventoso"], [/windy/i, "ventoso"],
+  [/Possible wind shift to the ([A-Z, or]+)/i, "Possibile rotazione del vento"], [/Wind shift/i, "Rotazione del vento"], [/\band\b/g, "e"], [/\bthen\b/g, "poi"]
+];
+function davis(t) { if (!t) return ""; let s = t; for (const [r, v] of TRAD_DAVIS) s = s.replace(r, v); return s; }
+const WMO = { 0: ["Sereno", "☀️", "🌙"], 1: ["Prevalentemente sereno", "🌤️", "🌙"], 2: ["Parzialmente nuvoloso", "⛅", "☁️"], 3: ["Coperto", "☁️"],
+  45: ["Nebbia", "🌫️"], 48: ["Nebbia con brina", "🌫️"], 51: ["Pioviggine debole", "🌦️"], 53: ["Pioviggine", "🌦️"], 55: ["Pioviggine intensa", "🌧️"],
+  56: ["Pioviggine gelata", "🌧️"], 57: ["Pioviggine gelata intensa", "🌧️"], 61: ["Pioggia debole", "🌦️"], 63: ["Pioggia", "🌧️"], 65: ["Pioggia forte", "🌧️"],
+  66: ["Pioggia gelata", "🌧️"], 67: ["Pioggia gelata forte", "🌧️"], 71: ["Neve debole", "🌨️"], 73: ["Neve", "🌨️"], 75: ["Neve forte", "❄️"], 77: ["Granuli di neve", "🌨️"],
+  80: ["Rovesci deboli", "🌦️"], 81: ["Rovesci", "🌧️"], 82: ["Rovesci violenti", "⛈️"], 85: ["Rovesci di neve", "🌨️"], 86: ["Forti rovesci di neve", "❄️"],
+  95: ["Temporale", "⛈️"], 96: ["Temporale con grandine", "⛈️"], 99: ["Temporale con grandine forte", "⛈️"] };
+const wmo = (c, notte) => { const w = WMO[c] || ["–", "❔"]; return { testo: w[0], ico: notte && w[2] ? w[2] : w[1] }; };
+function uvClasse(u) { if (u === null || isNaN(u)) return ["–", ""]; if (u < 3) return ["basso", "ok"]; if (u < 6) return ["moderato", "warn"]; if (u < 8) return ["alto", "bad"]; if (u < 11) return ["molto alto", "bad"]; return ["estremo", "bad"]; }
+function aqiClasse(a) { if (a === null || isNaN(a)) return ["–", ""]; if (a <= 20) return ["buona", "ok"]; if (a <= 40) return ["discreta", "ok"]; if (a <= 60) return ["moderata", "warn"]; if (a <= 80) return ["scadente", "bad"]; if (a <= 100) return ["molto scadente", "bad"]; return ["estremamente scadente", "bad"]; }
+function fwiClasse(c) { const s = (c || "").toLowerCase(); if (s.includes("molto basso") || s === "basso") return "ok"; if (s.includes("moderat") || s.includes("medio")) return "warn"; if (s) return "bad"; return ""; }
+function eta(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (isNaN(m)) return ["nessun dato", "bad"];
+  const t = m < 1 ? "adesso" : m < 60 ? `${m} min fa` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min fa` : `${Math.floor(m / 1440)} giorni fa`;
+  return [t, m <= 20 ? "ok" : m <= 60 ? "warn" : "bad"];
+}
+
+// ======================================================================= calcoli sulle misure
+function campioni(...docs) { const out = []; for (const d of docs) if (d && d.campioni) for (const c of d.campioni) out.push(c); out.sort((a, b) => a.ora < b.ora ? -1 : 1); return out; }
+function stat(lista, campo) {
+  let min = null, max = null, sum = 0, k = 0, oMin = null, oMax = null;
+  for (const c of lista) { const v = c[campo]; if (v === null || v === undefined || isNaN(v)) continue;
+    if (min === null || v < min) { min = v; oMin = c.ora; } if (max === null || v > max) { max = v; oMax = c.ora; } sum += v; k++; }
+  return { min, max, media: k ? sum / k : null, n: k, oraMin: oMin, oraMax: oMax };
+}
+function valoreAlle(lista, campo, ms, tolleranza = 40 * 60000) {   // valore più vicino all'istante ms
+  let best = null, bd = Infinity;
+  for (const c of lista) { const v = c[campo]; if (v === null || v === undefined) continue; const d = Math.abs(tms(c.ora) - ms); if (d < bd) { bd = d; best = v; } }
+  return bd <= tolleranza ? best : null;
+}
+function pioggiaGiorno(lista) { const s = stat(lista, "pioggia_oggi"); return s.max; }   // il contatore "pioggia oggi" riparte a mezzanotte
+
+// ======================================================================= grafici SVG
+function grafico(serie, o = {}) {
+  const W = 900, H = o.alto || 230, L = 50, R = 12, T = 12, B = 28;
+  const pts = serie.flatMap(s => s.punti.filter(p => p[1] !== null && !isNaN(p[1])));
+  if (!pts.length) return `<p class="nota">Nessun dato per questo periodo.</p>`;
+  const x0 = o.da ?? Math.min(...pts.map(p => p[0])), x1 = o.a ?? Math.max(...pts.map(p => p[0]));
+  let y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+  if (o.zero) y0 = Math.min(0, y0);
+  if (o.minimo !== undefined) y1 = Math.max(y1, o.minimo);
+  if (y1 - y0 < (o.span || 1)) { const c = (y0 + y1) / 2, h = (o.span || 1) / 2; y0 = o.zero ? Math.max(0, c - h) : c - h; y1 = y0 + 2 * h; }
+  const passo = niceStep((y1 - y0) / 4); y0 = Math.floor(y0 / passo) * passo; y1 = Math.ceil(y1 / passo) * passo;
+  const X = t => L + (t - x0) / Math.max(1, x1 - x0) * (W - L - R), Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
+  let g = "";
+  const dec = Number.isInteger(passo) ? 0 : Number.isInteger(Math.round(passo * 100) / 10) ? 1 : 2;
+  for (let v = y0; v <= y1 + passo / 2; v += passo) g += `<line class="asse" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="et" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${n(v, dec)}</text>`;
+  const ore = (x1 - x0) / 3600000, sx = ore <= 30 ? 3 : ore <= 54 ? 6 : ore <= 200 ? 24 : 24 * 7;
+  const t0 = new Date(x0); t0.setMinutes(0, 0, 0); if (sx >= 24) t0.setHours(0); else t0.setHours(Math.ceil(t0.getHours() / sx) * sx);
+  for (let t = t0.getTime(); t <= x1; t += sx * 3600000) { if (t < x0) continue; const d = new Date(t);
+    const et = sx >= 24 ? p2(d.getDate()) + "/" + p2(d.getMonth() + 1) : (d.getHours() === 0 ? p2(d.getDate()) + "/" + p2(d.getMonth() + 1) : p2(d.getHours()) + ":00");
+    g += `<line class="asse" x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}" stroke-dasharray="2 4"/><text class="et" x="${X(t)}" y="${H - 8}" text-anchor="middle">${et}</text>`; }
+  for (const s of serie) {
+    const p = s.punti.filter(q => q[1] !== null && !isNaN(q[1]));
+    if (s.barre) {
+      const w = Math.max(1.5, (W - L - R) / Math.max(1, (x1 - x0) / (s.passo || 3600000)) * 0.7);
+      for (const q of p) if (q[1] > 0) g += `<rect x="${X(q[0]) - w / 2}" y="${Y(q[1])}" width="${w}" height="${Math.max(0, Y(Math.max(y0, 0)) - Y(q[1]))}" fill="${s.colore}" opacity="${s.opacita || .55}"/>`;
+    } else {
+      let d = "", prec = null; const salto = s.salto || 45 * 60000;
+      for (const q of p) { d += (prec === null || q[0] - prec > salto ? "M" : "L") + X(q[0]).toFixed(1) + "," + Y(q[1]).toFixed(1); prec = q[0]; }
+      if (p.length <= 40) for (const q of p) g += `<circle cx="${X(q[0]).toFixed(1)}" cy="${Y(q[1]).toFixed(1)}" r="3" fill="${s.colore}"/>`;
+      g += `<path d="${d}" fill="none" stroke="${s.colore}" stroke-width="${s.spessore || 2}" ${s.tratteggio ? 'stroke-dasharray="5 4"' : ""} stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+  }
+  const id = "g" + Math.random().toString(36).slice(2, 8);
+  GRAFICI[id] = { serie, X, Y, x0, x1, W, L, R, T, B, H, unita: o.unita || "", dec: o.dec ?? 1, giorni: ore > 54 };
+  const leg = serie.map(s => `<span><i style="background:${s.colore};${s.tratteggio ? "opacity:.6" : ""}"></i>${esc(s.nome)}</span>`).join("");
+  return `${o.titolo ? `<h3>${esc(o.titolo)}</h3>` : ""}<div class="legenda">${leg}</div><div class="grafico" data-g="${id}"><svg viewBox="0 0 ${W} ${H}">${g}<line class="cursore" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div></div>`;
+}
+function niceStep(x) { const e = Math.pow(10, Math.floor(Math.log10(Math.max(x, 1e-9)))); const f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
+const GRAFICI = {};
+document.addEventListener("mousemove", ev => {
+  const box = ev.target.closest && ev.target.closest(".grafico"); document.querySelectorAll(".grafico .tip").forEach(t => { if (!box || !box.contains(t)) t.style.display = "none"; });
+  document.querySelectorAll(".grafico .cursore").forEach(c => { if (!box || !box.contains(c)) c.setAttribute("opacity", 0); });
+  if (!box) return; const G = GRAFICI[box.dataset.g]; if (!G) return;
+  const svg = box.querySelector("svg"), r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * G.W;
+  if (sx < G.L || sx > G.W - G.R) return;
+  const t = G.x0 + (sx - G.L) / (G.W - G.L - G.R) * (G.x1 - G.x0);
+  let righe = "", tt = null;
+  for (const s of G.serie) { let best = null, bd = Infinity; for (const q of s.punti) { if (q[1] === null) continue; const d = Math.abs(q[0] - t); if (d < bd) { bd = d; best = q; } }
+    if (best && bd < (s.passo || 3600000) * 1.5) { righe += `<div><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.colore};margin-right:5px"></i>${esc(s.nome)}: <b>${n(best[1], s.dec ?? G.dec)}</b> ${esc(s.unita ?? G.unita)}</div>`; tt = tt ?? best[0]; } }
+  if (!righe) return;
+  const d = new Date(tt), tip = box.querySelector(".tip");
+  tip.innerHTML = `<div class="nota">${G.giorni ? GSETT[d.getDay()] + " " + data(d) + " " : ""}${ora(d)}</div>${righe}`; tip.style.display = "block";
+  const px = ev.clientX - box.getBoundingClientRect().left; tip.style.left = Math.min(px + 14, box.clientWidth - tip.offsetWidth - 4) + "px"; tip.style.top = "30px";
+  const c = box.querySelector(".cursore"); c.setAttribute("x1", G.X(tt)); c.setAttribute("x2", G.X(tt)); c.setAttribute("opacity", .5);
+});
+const punti = (lista, campo) => lista.map(c => [tms(c.ora), c[campo] ?? null]);
+
+async function scarica(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
+const DATI = {};
+let citta = "cascina", ultimo = null;
+
+// ======================================================================= pagina di una città
+function disegna() {
+  const c = CITTA[citta], X = DATI[citta] || {}, el = document.getElementById("main");
+  document.getElementById("sottotitolo").textContent = `${c.nome} · ${c.zona}`;
+  const om = X.om;
+  if (!om) { el.innerHTML = `<div class="card">${X.errore ? "Non riesco a scaricare i dati: " + esc(X.errore) + ". Riprovo tra poco." : "Carico i dati…"}</div>`; return; }
+  const cur = om.current, d = om.daily, h = om.hourly, adesso = oraIn(c.tz), oggi = iso(adesso), iO = d.time.indexOf(oggi);
+  const w = wmo(cur.weather_code, cur.is_day === 0), [uvT, uvC] = uvClasse(cur.uv_index);
+  const Q = X.aria && X.aria.current, [aT, aC] = aqiClasse(Q && Q.european_aqi);
+  const t0 = adesso.getTime() - 24 * 3600000, t1 = adesso.getTime() + 48 * 3600000;
+  const idx = h.time.map((t, i) => i).filter(i => { const x = tms(h.time[i]); return x >= t0 && x <= t1; });
+  const pt = k => idx.map(i => [tms(h.time[i]), h[k][i]]);
+  const passate = idx.filter(i => tms(h.time[i]) <= adesso.getTime());
+  const pioggia24 = passate.filter(i => tms(h.time[i]) > adesso.getTime() - 86400000).reduce((s, i) => s + (h.precipitation[i] || 0), 0);
+  // stazioni vicine di Meteo POP (misure reali), entro 15 km
+  const V = (X.vicine && X.vicine.observations || []).filter(o => o.distance_km <= 15 && o.temperature_c !== null).sort((a, b) => a.distance_km - b.distance_km);
+  const vic = V[0];
+  const giorni = d.time.map((t, i) => i).filter(i => d.time[i] >= oggi);
+  el.innerHTML = `
+  <div class="grid2">
+    <div class="card"><div class="hero"><div class="t">${n(vic ? vic.temperature_c : cur.temperature_2m, 1)}<small>°C</small></div>
+      <div class="desc"><div style="font-size:40px;line-height:1">${w.ico}</div><b>${esc(w.testo)}</b><br>
+        Percepita <b>${n(cur.apparent_temperature)} °C</b> · umidità ${n(cur.relative_humidity_2m, 0)} %<br>
+        ${iO >= 0 ? `Oggi: <b style="color:var(--c-rug)">${n(d.temperature_2m_min[iO], 0)}°</b> / <b style="color:var(--c-temp)">${n(d.temperature_2m_max[iO], 0)}°</b>` : ""}
+        ${vic && vic.daily_extremes && vic.daily_extremes.temp_min !== null ? `<br><span class="nota">misurate oggi a ${esc(vic.name)}: min ${n(vic.daily_extremes.temp_min)} °C, max ${n(vic.daily_extremes.temp_max)} °C</span>` : ""}</div></div>
+      <p class="nota" style="margin:10px 0 0"><span class="vivo"></span>${vic ? `Temperatura misurata dalla stazione ${esc(vic.name)} (${n(vic.distance_km)} km, ${esc(vic.network_label)}) alle ${ora(inCitta(vic.observed_at, c.tz))}; il resto è la stima del modello Open-Meteo per ${c.nome}.` : `Stima del modello Open-Meteo per il centro di ${c.nome}, aggiornata ogni 15 minuti.`} Ora di ${c.nome}: <b>${ora(adesso)}</b>.</p></div>
+    ${c.webcam ? `<div class="card"><img class="webcam" alt="Webcam di Cascina" src="${c.webcam}?t=${Math.floor(Date.now() / 300000)}"><p class="nota" style="margin:6px 0 0">Webcam Meteo POP di Cascina (aggiornata da Meteo POP).</p></div>`
+      : `<div class="card"><h3>Prossime ore</h3>${idx.filter(i => tms(h.time[i]) > adesso.getTime()).slice(0, 6).map(i => { const t = new Date(h.time[i]), x = wmo(h.weather_code[i], h.is_day[i] === 0); return `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0"><span>${ora(t)} ${x.ico}</span><span>${n(h.temperature_2m[i], 0)} °C</span><span class="nota">💧 ${n(h.precipitation_probability[i], 0)} %</span></div>`; }).join("")}</div>`}
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Vento</div><div class="v">${n(cur.wind_speed_10m, 0)} <small>km/h</small></div><div class="s">${frecc(cur.wind_direction_10m)} da ${settore(cur.wind_direction_10m)} · raffiche ${n(cur.wind_gusts_10m, 0)}</div></div>
+    <div class="tile"><div class="k">Pressione</div><div class="v">${n(cur.pressure_msl, 0)} <small>hPa</small></div><div class="s">al livello del mare</div></div>
+    <div class="tile"><div class="k">Pioggia</div><div class="v">${n(vic && vic.rain_today_mm !== null ? vic.rain_today_mm : pioggia24)} <small>mm</small></div><div class="s">${vic && vic.rain_today_mm !== null ? "oggi, misurata a " + esc(vic.name) : "ultime 24 ore (stima)"}${iO >= 0 ? ` · prevista oggi ${n(d.precipitation_sum[iO])} mm (${n(d.precipitation_probability_max[iO], 0)} %)` : ""}</div></div>
+    <div class="tile"><div class="k">Nuvolosità</div><div class="v">${n(cur.cloud_cover, 0)} <small>%</small></div><div class="s">&nbsp;</div></div>
+    <div class="tile"><div class="k">Indice UV</div><div class="v">${n(cur.uv_index)}</div><div class="s"><span class="badge ${uvC}">${uvT}</span>${iO >= 0 ? ` · massimo oggi ${n(d.uv_index_max[iO])}` : ""}</div></div>
+    <div class="tile"><div class="k">Qualità dell'aria</div><div class="v">${Q ? n(Q.european_aqi, 0) : "–"} <small>AQI</small></div><div class="s"><span class="badge ${aC}">${aT}</span>${Q ? ` PM2,5 ${n(Q.pm2_5)} µg/m³` : ""}</div></div>
+    <div class="tile"><div class="k">Sole</div><div class="v">${iO >= 0 ? ora(new Date(d.sunrise[iO])) + " – " + ora(new Date(d.sunset[iO])) : "–"}</div><div class="s">${iO >= 0 ? "ore di luce " + Math.floor(d.daylight_duration[iO] / 3600) + " h " + p2(Math.round(d.daylight_duration[iO] % 3600 / 60)) + " min" : ""}</div></div>
+  </div>
+  ${V.length ? `<h2>Stazioni vicine, misure reali</h2><div class="card scroll"><table><tr><th>Stazione</th><th>Distanza</th><th>Misura</th><th>Temp.</th><th>Min / max oggi</th><th>Pioggia oggi</th></tr>
+    ${V.map(o => { const [et, cl] = eta(new Date(o.observed_at).getTime()); return `<tr><td><b>${esc(o.name)}</b><div class="nota">${esc(o.network_label)}</div></td><td>${n(o.distance_km)} km</td><td><span class="badge ${cl}">${et}</span></td><td><b>${n(o.temperature_c)} °C</b></td><td>${o.daily_extremes ? n(o.daily_extremes.temp_min) + " / " + n(o.daily_extremes.temp_max) : "–"}</td><td>${n(o.rain_today_mm)} mm</td></tr>`; }).join("")}</table></div>
+    <p class="nota">Fonte: rete Meteo POP (CFR Toscana e altre). La stazione Davis di Cascina non è disponibile per i siti esterni: si vede sulla <a href="${c.stazione}" target="_blank" rel="noopener">sua pagina</a>.</p>` : ""}
+  <h2>Ieri, oggi e prossime 48 ore</h2>
+  <div class="card">${grafico([{ nome: "Temperatura", colore: "var(--c-temp)", punti: pt("temperature_2m"), salto: 2 * 3600000 },
+    { nome: "Percepita", colore: "var(--c-perc)", punti: pt("apparent_temperature"), tratteggio: true, spessore: 1.4, salto: 2 * 3600000 },
+    { nome: "Punto di rugiada", colore: "var(--c-rug)", punti: pt("dew_point_2m"), spessore: 1.4, salto: 2 * 3600000 }], { titolo: "Temperatura (°C) · la riga verticale è adesso", unita: "°C", da: t0, a: t1, adesso: adesso.getTime() })}</div>
+  <div class="card">${grafico([{ nome: "Pioggia (mm per ora)", colore: "var(--c-pioggia)", punti: pt("precipitation"), barre: true, unita: "mm" }], { titolo: "Pioggia (mm per ora)", unita: "mm", zero: true, span: 1, da: t0, a: t1, adesso: adesso.getTime() })}
+    ${grafico([{ nome: "Probabilità di pioggia", colore: "var(--c-pioggia)", punti: pt("precipitation_probability"), dec: 0, salto: 2 * 3600000 }, { nome: "Nuvolosità", colore: "var(--c-mod)", punti: pt("cloud_cover"), dec: 0, spessore: 1.4, salto: 2 * 3600000 }], { titolo: "Probabilità di pioggia e nuvolosità (%)", unita: "%", dec: 0, zero: true, minimo: 100, alto: 170, da: t0, a: t1, adesso: adesso.getTime() })}</div>
+  <div class="card">${grafico([{ nome: "Raffiche", colore: "var(--c-raff)", punti: pt("wind_gusts_10m"), salto: 2 * 3600000 }, { nome: "Vento", colore: "var(--c-vento)", punti: pt("wind_speed_10m"), salto: 2 * 3600000 }], { titolo: "Vento (km/h)", unita: "km/h", zero: true, span: 10, da: t0, a: t1, adesso: adesso.getTime() })}</div>
+  <h2>Prossimi giorni</h2>
+  <div class="giorni">${giorni.map(i => { const g = new Date(d.time[i] + "T12:00"), x = wmo(d.weather_code[i]);
+    return `<div class="giorno"><div><b>${d.time[i] === oggi ? "Oggi" : GSETT[g.getDay()]}</b> <span class="nota">${p2(g.getDate())}/${p2(g.getMonth() + 1)}</span></div>
+      <div class="ico" title="${esc(x.testo)}">${x.ico}</div><div class="s">${esc(x.testo)}</div>
+      <div class="tt"><span>${n(d.temperature_2m_min[i], 0)}°</span> / ${n(d.temperature_2m_max[i], 0)}°</div>
+      <div class="s">💧 ${n(d.precipitation_sum[i])} mm · ${n(d.precipitation_probability_max[i], 0)} %</div>
+      <div class="s">${frecc(d.wind_direction_10m_dominant[i])} ${n(d.wind_speed_10m_max[i], 0)} km/h · raffiche ${n(d.wind_gusts_10m_max[i], 0)}</div>
+      <div class="s">UV ${n(d.uv_index_max[i])}</div></div>`; }).join("")}</div>
+  <div class="card nota" style="margin-top:20px">Dati scaricati dal tuo telefono o computer adesso, direttamente dalle fonti: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (modelli meteo e qualità dell'aria)${c.vicine ? `, <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (stazioni e webcam)` : ""}. La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di ${c.nome}.</div>`;
+}
+
+// linea verticale «adesso» nei grafici
+const graficoBase = grafico;
+grafico = (serie, o = {}) => { let s = graficoBase(serie, o); if (o.adesso && o.da !== undefined && o.a !== undefined) {
+  const W = 900, L = 50, R = 12, T = 12, B = 28, H = o.alto || 230, x = L + (o.adesso - o.da) / (o.a - o.da) * (W - L - R);
+  s = s.replace('<line class="cursore"', `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 3"/><line class="cursore"`); } return s; };
+
+// ======================================================================= scaricamento e aggiornamento automatico
+async function aggiorna(nome) {
+  const c = CITTA[nome], X = DATI[nome] = DATI[nome] || {};
+  document.getElementById("main").classList.add("caricando");
+  const [om, aria, vicine] = await Promise.allSettled([scarica(OM(c)), scarica(ARIA(c)), c.vicine ? scarica(VICINE(c)) : Promise.resolve(null)]);
+  if (om.status === "fulfilled") { X.om = om.value; X.errore = null; } else X.errore = om.reason && om.reason.message;
+  if (aria.status === "fulfilled") X.aria = aria.value;
+  if (vicine.status === "fulfilled") X.vicine = vicine.value;
+  X.quando = Date.now(); ultimo = Date.now();
+  document.getElementById("main").classList.remove("caricando");
+  if (nome === citta) { disegna(); stato(); }
+}
+function stato() { document.getElementById("freschezza").innerHTML = ultimo ? `<span class="vivo"></span>aggiornato alle ${ora(new Date(ultimo))}` : ""; }
+function scegli(nome) {
+  citta = nome; history.replaceState(null, "", "#" + nome);
+  document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.c === nome ? "page" : "false"));
+  disegna();
+  if (!DATI[nome] || Date.now() - (DATI[nome].quando || 0) > 5 * 60000) aggiorna(nome);
+}
+document.getElementById("nav").onclick = e => { const b = e.target.closest("button"); if (b) scegli(b.dataset.c); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (DATI[citta] && DATI[citta].quando || 0) > 2 * 60000) aggiorna(citta); });
+setInterval(() => { if (!document.hidden) aggiorna(citta); }, 10 * 60000);
+scegli(CITTA[location.hash.slice(1)] ? location.hash.slice(1) : "cascina");
+</script>
+</body>
+</html>
