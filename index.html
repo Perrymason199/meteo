@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meteo Cascina e Contagem</title>
-<meta name="description" content="Meteo in tempo reale di Cascina (Pisa) e Contagem (Minas Gerais): condizioni attuali, stazioni vicine, webcam, previsioni e qualità dell'aria.">
+<meta name="description" content="Meteo in tempo reale di Cascina (Pisa) e Contagem (Minas Gerais): stazione meteo di Cascina, webcam, previsioni e qualità dell'aria.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Meteo">
 <meta name="theme-color" content="#2f5f8a">
@@ -109,7 +109,7 @@ main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 "use strict";
 // ======================================================================= città
 const CITTA = {
-  cascina: { nome: "Cascina", zona: "Pisa, Toscana", lat: 43.676, lon: 10.555, tz: "Europe/Rome", vicine: true,
+  cascina: { nome: "Cascina", zona: "Pisa, Toscana", lat: 43.676, lon: 10.555, tz: "Europe/Rome", 
     webcam: "https://www.meteopop.it/stazione_meteo_cascina/view_webcam.php", stazione: "https://www.meteopop.it/stazione-meteo-cascina/" },
   contagem: { nome: "Contagem", zona: "Minas Gerais, Brasile", lat: -19.9317, lon: -44.0539, tz: "America/Sao_Paulo", vicine: false }
 };
@@ -119,7 +119,6 @@ const OM = c => `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longit
   + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,daylight_duration,sunshine_duration,uv_index_max";
 const ARIA = c => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${c.lat}&longitude=${c.lon}&timezone=${encodeURIComponent(c.tz)}&forecast_days=2`
   + "&current=european_aqi,us_aqi,pm10,pm2_5,ozone,nitrogen_dioxide&hourly=european_aqi";
-const VICINE = c => `https://www.meteopop.it/wp-json/meteopop-observations/v1/nearest?lat=${c.lat}&lon=${c.lon}`;
 
 // ora della città: gli orari di Open-Meteo sono nell'ora locale della città, ovunque si apra la pagina
 const oraIn = tz => new Date(new Date().toLocaleString("sv-SE", { timeZone: tz }).replace(" ", "T"));
@@ -263,6 +262,7 @@ let citta = "cascina", ultimo = null;
 
 // ======================================================================= pagina di una città
 function disegna() {
+  if (citta === "cascina") return disegnaCascina();
   const c = CITTA[citta], X = DATI[citta] || {}, el = document.getElementById("main");
   document.getElementById("sottotitolo").textContent = `${c.nome} · ${c.zona}`;
   const om = X.om;
@@ -320,6 +320,92 @@ function disegna() {
   <div class="card nota" style="margin-top:20px">Dati scaricati dal tuo telefono o computer adesso, direttamente dalle fonti: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (modelli meteo e qualità dell'aria)${c.vicine ? `, <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (stazioni e webcam)` : ""}. La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di ${c.nome}.</div>`;
 }
 
+// ======================================================================= pagina di Cascina: stazione (misure reali) + previsioni separate
+const STAZIONE_URL = "dati/cascina.json";
+function disegnaCascina() {
+  const c = CITTA.cascina, X = DATI.cascina || {}, el = document.getElementById("main");
+  document.getElementById("sottotitolo").textContent = `${c.nome} · ${c.zona}`;
+  const S = X.stazione && X.stazione.stazione, adesso = oraIn(c.tz);
+  if (!S && !X.om) { el.innerHTML = `<div class="card">${X.errore ? "Non riesco a scaricare i dati: " + esc(X.errore) + ". Riprovo tra poco." : "Carico i dati…"}</div>`; return; }
+  let staz = "";
+  if (S) {
+    const a = S.attuale, o = S.oggi || {}, me = S.mese || {}, an = S.anno || {};
+    const tAgg = new Date(S.aggiornamento), minuti = Math.round((adesso - tAgg) / 60000);
+    const etaT = minuti < 1 ? "adesso" : minuti < 60 ? `${minuti} min fa` : minuti < 1440 ? `${Math.floor(minuti / 60)} h ${minuti % 60} min fa` : `${Math.floor(minuti / 1440)} giorni fa`;
+    const etaC = minuti <= 25 ? "ok" : minuti <= 60 ? "warn" : "bad";
+    const ser = (X.stazione.serie_24h) || {}, pS = k => (ser[k] || []).map(q => [tms(q[0]), q[1]]);
+    const da = adesso.getTime() - 24 * 3600000, aa = adesso.getTime();
+    const riga = (nome, v, u, dec, oraV) => `<tr><td>${nome}</td><td><b>${n(v, dec)}</b> ${u}${oraV ? ` <span class="nota">alle ${esc(oraV)}</span>` : ""}</td></tr>`;
+    staz = `
+  <h2 style="margin-top:4px">📡 Stazione meteo di Cascina · misure reali</h2>
+  <div class="grid2">
+    <div class="card"><div class="hero"><div class="t">${n(a.temperatura, 1)}<small>°C</small></div>
+      <div class="desc">Percepita <b>${n(a.percepita)} °C</b><br>Umidità <b>${n(a.umidita, 0)} %</b> · rugiada ${n(a.rugiada)} °C<br>
+        Oggi: <b style="color:var(--c-rug)">${n(o.temp_min)}°</b>${o.ora_temp_min ? ` <span class="nota">(${esc(o.ora_temp_min)})</span>` : ""} / <b style="color:var(--c-temp)">${n(o.temp_max)}°</b>${o.ora_temp_max ? ` <span class="nota">(${esc(o.ora_temp_max)})</span>` : ""}</div></div>
+      <p class="nota" style="margin:10px 0 0"><span class="badge ${etaC}">${etaT}</span> Ultima misura della stazione Davis Meteo POP di Cascina: <b>${dataOra(tAgg)}</b>.${etaC === "bad" ? " La stazione non manda dati da un po'." : ""}</p>
+      ${S.tendenza_davis ? `<p class="nota" style="margin:6px 0 0">Tendenza della stazione: ${esc(davis(S.tendenza_davis))}</p>` : ""}</div>
+    <div class="card"><img class="webcam" alt="Webcam di Cascina" src="${c.webcam}?t=${Math.floor(Date.now() / 300000)}"><p class="nota" style="margin:6px 0 0">Webcam Meteo POP di Cascina. Data e ora dello scatto sono scritte in alto a destra: se sono vecchie, la webcam è ferma alla fonte (Meteo POP).</p></div>
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Vento</div><div class="v">${n(a.vento, 0)} <small>km/h</small></div><div class="s">${frecc(a.direzione_gradi)} da ${esc(settore(a.direzione_gradi))} · raffica ${n(a.raffica, 0)} · ${beaufort(a.vento)}</div></div>
+    <div class="tile"><div class="k">Pressione</div><div class="v">${n(a.pressione, 1)} <small>hPa</small></div><div class="s">${esc(TEND_P[a.tendenza_pressione] || a.tendenza_pressione || "")}</div></div>
+    <div class="tile"><div class="k">Pioggia oggi</div><div class="v">${n(a.pioggia_oggi)} <small>mm</small></div><div class="s">intensità ${n(a.intensita_pioggia)} mm/h · mese ${n(me.pioggia)} mm</div></div>
+    <div class="tile"><div class="k">Umidità</div><div class="v">${n(a.umidita, 0)} <small>%</small></div><div class="s">oggi ${n(o.umid_min, 0)} – ${n(o.umid_max, 0)} %</div></div>
+    <div class="tile"><div class="k">Heat index</div><div class="v">${n(a.heat_index)} <small>°C</small></div><div class="s">punto di rugiada ${n(a.rugiada)} °C</div></div>
+    <div class="tile"><div class="k">Rischio incendi</div><div class="v">${n(a.fwi)} <small>FWI</small></div><div class="s"><span class="badge ${fwiClasse(a.fwi_classe)}">${esc(a.fwi_classe || "–")}</span></div></div>
+  </div>
+  <div class="card">${grafico([{ nome: "Temperatura", colore: "var(--c-temp)", punti: pS("temperatura"), passo: 300000, salto: 40 * 60000 },
+      { nome: "Heat index", colore: "var(--c-perc)", punti: pS("heat_index"), tratteggio: true, spessore: 1.4, passo: 300000, salto: 40 * 60000 },
+      { nome: "Punto di rugiada", colore: "var(--c-rug)", punti: pS("rugiada"), spessore: 1.4, passo: 300000, salto: 40 * 60000 }], { titolo: "Temperatura misurata nelle ultime 24 ore (°C)", unita: "°C", da, a: aa })}</div>
+  <div class="card">${grafico([{ nome: "Raffiche", colore: "var(--c-raff)", punti: pS("raffica"), passo: 300000, salto: 40 * 60000 }, { nome: "Vento medio", colore: "var(--c-vento)", punti: pS("vento"), passo: 300000, salto: 40 * 60000 }], { titolo: "Vento misurato nelle ultime 24 ore (km/h)", unita: "km/h", zero: true, span: 10, da, a: aa })}
+    ${grafico([{ nome: "Intensità di pioggia", colore: "var(--c-pioggia)", punti: pS("intensita_pioggia"), passo: 300000, salto: 40 * 60000 }], { titolo: "Intensità di pioggia nelle ultime 24 ore (mm/h)", unita: "mm/h", zero: true, span: 1, alto: 170, da, a: aa })}</div>
+  <div class="card">${grafico([{ nome: "Umidità", colore: "var(--c-pioggia)", punti: pS("umidita"), dec: 0, passo: 300000, salto: 40 * 60000 }], { titolo: "Umidità nelle ultime 24 ore (%)", unita: "%", dec: 0, alto: 170, da, a: aa })}
+    ${grafico([{ nome: "Pressione", colore: "var(--c-mod)", punti: pS("pressione"), passo: 300000, salto: 40 * 60000 }], { titolo: "Pressione nelle ultime 24 ore (hPa)", unita: "hPa", span: 4, alto: 170, da, a: aa })}</div>
+  <div class="card scroll"><h3>Estremi registrati dalla stazione</h3><table><tr><th></th><th>Oggi</th><th>Questo mese</th><th>Quest'anno</th></tr>
+    <tr><td>Temperatura minima</td><td><b>${n(o.temp_min)} °C</b></td><td>${n(me.temp_min)} °C</td><td>${n(an.temp_min)} °C</td></tr>
+    <tr><td>Temperatura massima</td><td><b>${n(o.temp_max)} °C</b></td><td>${n(me.temp_max)} °C</td><td>${n(an.temp_max)} °C</td></tr>
+    <tr><td>Umidità min / max</td><td>${n(o.umid_min, 0)} / ${n(o.umid_max, 0)} %</td><td>${n(me.umid_min, 0)} / ${n(me.umid_max, 0)} %</td><td>${n(an.umid_min, 0)} / ${n(an.umid_max, 0)} %</td></tr>
+    <tr><td>Raffica / vento massimo</td><td>${n(o.raffica_max, 0)} km/h</td><td>${n(me.vento_max, 0)} km/h</td><td>${n(an.vento_max, 0)} km/h</td></tr>
+    <tr><td>Pressione min / max</td><td>${n(o.press_min, 1)} / ${n(o.press_max, 1)} hPa</td><td>${n(me.press_min, 1)} / ${n(me.press_max, 1)} hPa</td><td>${n(an.press_min, 1)} / ${n(an.press_max, 1)} hPa</td></tr>
+    <tr><td>Pioggia</td><td>${n(a.pioggia_oggi)} mm</td><td>${n(me.pioggia)} mm</td><td>${n(an.pioggia)} mm</td></tr></table>
+    <p class="nota">Fonte: <a href="${c.stazione}" target="_blank" rel="noopener">stazione Davis Meteo POP di Cascina</a>. I dati arrivano al sito ogni 10-15 minuti circa.</p></div>`;
+  } else {
+    staz = `<h2 style="margin-top:4px">📡 Stazione meteo di Cascina</h2><div class="card">I dati della stazione non sono disponibili in questo momento${X.erroreStazione ? " (" + esc(X.erroreStazione) + ")" : ""}. Riprovo tra poco. Puoi vederli sulla <a href="${c.stazione}" target="_blank" rel="noopener">pagina della stazione</a>.</div>`;
+  }
+  el.innerHTML = staz + `<h2 style="margin-top:34px;padding-top:18px;border-top:2px solid var(--line)">🔮 Previsioni per Cascina</h2>
+  <p class="nota" style="margin-top:-6px">Queste non sono misure: sono le previsioni del modello Open-Meteo.</p>` + (X.om ? previsioni(c, X) : `<div class="card">Previsioni non disponibili in questo momento.</div>`);
+}
+
+function previsioni(c, X) {
+  const om = X.om, cur = om.current, d = om.daily, h = om.hourly, adesso = oraIn(c.tz), oggi = iso(adesso), iO = d.time.indexOf(oggi);
+  const [uvT, uvC] = uvClasse(cur.uv_index), Q = X.aria && X.aria.current, [aT, aC] = aqiClasse(Q && Q.european_aqi);
+  const t0 = adesso.getTime(), t1 = adesso.getTime() + 48 * 3600000;
+  const idx = h.time.map((t, i) => i).filter(i => { const x = tms(h.time[i]); return x >= t0 - 3600000 && x <= t1; });
+  const pt = k => idx.map(i => [tms(h.time[i]), h[k][i]]);
+  const giorni = d.time.map((t, i) => i).filter(i => d.time[i] >= oggi);
+  return `
+  <div class="card"><h3>Prossime ore</h3>${idx.filter(i => tms(h.time[i]) > t0).slice(0, 8).map(i => { const t = new Date(h.time[i]), x = wmo(h.weather_code[i], h.is_day[i] === 0); return `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0"><span>${ora(t)} ${x.ico} <span class="nota">${esc(x.testo)}</span></span><span>${n(h.temperature_2m[i], 0)} °C</span><span class="nota">💧 ${n(h.precipitation_probability[i], 0)} % · ${n(h.wind_speed_10m[i], 0)} km/h</span></div>`; }).join("")}</div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Pioggia prevista oggi</div><div class="v">${iO >= 0 ? n(d.precipitation_sum[iO]) : "–"} <small>mm</small></div><div class="s">${iO >= 0 ? `probabilità ${n(d.precipitation_probability_max[iO], 0)} %` : ""}</div></div>
+    <div class="tile"><div class="k">Indice UV previsto</div><div class="v">${n(cur.uv_index)}</div><div class="s"><span class="badge ${uvC}">${uvT}</span>${iO >= 0 ? ` · massimo oggi ${n(d.uv_index_max[iO])}` : ""}</div></div>
+    <div class="tile"><div class="k">Qualità dell'aria</div><div class="v">${Q ? n(Q.european_aqi, 0) : "–"} <small>AQI</small></div><div class="s"><span class="badge ${aC}">${aT}</span>${Q ? ` PM2,5 ${n(Q.pm2_5)} µg/m³` : ""}</div></div>
+    <div class="tile"><div class="k">Sole</div><div class="v">${iO >= 0 ? ora(new Date(d.sunrise[iO])) + " – " + ora(new Date(d.sunset[iO])) : "–"}</div><div class="s">${iO >= 0 ? "ore di luce " + Math.floor(d.daylight_duration[iO] / 3600) + " h " + p2(Math.round(d.daylight_duration[iO] % 3600 / 60)) + " min" : ""}</div></div>
+  </div>
+  <div class="card">${grafico([{ nome: "Temperatura", colore: "var(--c-temp)", punti: pt("temperature_2m"), salto: 2 * 3600000 },
+    { nome: "Percepita", colore: "var(--c-perc)", punti: pt("apparent_temperature"), tratteggio: true, spessore: 1.4, salto: 2 * 3600000 }], { titolo: "Temperatura prevista nelle prossime 48 ore (°C)", unita: "°C", da: t0, a: t1 })}</div>
+  <div class="card">${grafico([{ nome: "Pioggia (mm per ora)", colore: "var(--c-pioggia)", punti: pt("precipitation"), barre: true, unita: "mm" }], { titolo: "Pioggia prevista (mm per ora)", unita: "mm", zero: true, span: 1, alto: 170, da: t0, a: t1 })}
+    ${grafico([{ nome: "Probabilità di pioggia", colore: "var(--c-pioggia)", punti: pt("precipitation_probability"), dec: 0, salto: 2 * 3600000 }, { nome: "Vento", colore: "var(--c-vento)", punti: pt("wind_speed_10m"), dec: 0, spessore: 1.4, salto: 2 * 3600000 }], { titolo: "Probabilità di pioggia (%) e vento previsto (km/h)", dec: 0, zero: true, minimo: 100, alto: 170, da: t0, a: t1 })}</div>
+  <h3>Prossimi giorni</h3>
+  <div class="giorni">${giorni.map(i => { const g = new Date(d.time[i] + "T12:00"), x = wmo(d.weather_code[i]);
+    return `<div class="giorno"><div><b>${d.time[i] === oggi ? "Oggi" : GSETT[g.getDay()]}</b> <span class="nota">${p2(g.getDate())}/${p2(g.getMonth() + 1)}</span></div>
+      <div class="ico" title="${esc(x.testo)}">${x.ico}</div><div class="s">${esc(x.testo)}</div>
+      <div class="tt"><span>${n(d.temperature_2m_min[i], 0)}°</span> / ${n(d.temperature_2m_max[i], 0)}°</div>
+      <div class="s">💧 ${n(d.precipitation_sum[i])} mm · ${n(d.precipitation_probability_max[i], 0)} %</div>
+      <div class="s">${frecc(d.wind_direction_10m_dominant[i])} ${n(d.wind_speed_10m_max[i], 0)} km/h · raffiche ${n(d.wind_gusts_10m_max[i], 0)}</div>
+      <div class="s">UV ${n(d.uv_index_max[i])}</div></div>`; }).join("")}</div>
+  <div class="card nota" style="margin-top:20px">La pagina si aggiorna da sola ogni 10 minuti e quando la riapri. Orari nell'ora di Cascina. Fonti: stazione Davis <a href="https://www.meteopop.it/" target="_blank" rel="noopener">Meteo POP</a> (misure e webcam), <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (previsioni e qualità dell'aria).</div>`;
+}
+
 // linea verticale «adesso» nei grafici
 const graficoBase = grafico;
 grafico = (serie, o = {}) => { let s = graficoBase(serie, o); if (o.adesso && o.da !== undefined && o.a !== undefined) {
@@ -330,10 +416,10 @@ grafico = (serie, o = {}) => { let s = graficoBase(serie, o); if (o.adesso && o.
 async function aggiorna(nome) {
   const c = CITTA[nome], X = DATI[nome] = DATI[nome] || {};
   document.getElementById("main").classList.add("caricando");
-  const [om, aria, vicine] = await Promise.allSettled([scarica(OM(c)), scarica(ARIA(c)), c.vicine ? scarica(VICINE(c)) : Promise.resolve(null)]);
+  const [om, aria, staz] = await Promise.allSettled([scarica(OM(c)), scarica(ARIA(c)), nome === "cascina" ? scarica(STAZIONE_URL + "?t=" + Math.floor(Date.now() / 60000)) : Promise.resolve(null)]);
   if (om.status === "fulfilled") { X.om = om.value; X.errore = null; } else X.errore = om.reason && om.reason.message;
   if (aria.status === "fulfilled") X.aria = aria.value;
-  if (vicine.status === "fulfilled") X.vicine = vicine.value;
+  if (staz.status === "fulfilled" && staz.value) { X.stazione = staz.value; X.erroreStazione = null; } else if (nome === "cascina") X.erroreStazione = staz.reason && staz.reason.message;
   X.quando = Date.now(); ultimo = Date.now();
   document.getElementById("main").classList.remove("caricando");
   if (nome === citta) { disegna(); stato(); }

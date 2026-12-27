@@ -1,0 +1,46 @@
+# Sito Meteo: ogni 10 minuti circa legge la stazione Meteo POP di Cascina (sola lettura)
+# e ripubblica il sito con i dati freschi in dati/cascina.json (CLAUDE.md, eccezione 11).
+name: Stazione di Cascina
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Legge la stazione
+        run: |
+          python3 -I stazione.py || {
+            echo "Stazione non letta: tengo i dati pubblicati l'ultima volta"
+            mkdir -p dati
+            curl -sf "https://perrymason199.github.io/meteo/dati/cascina.json" -o dati/cascina.json || true
+          }
+      - name: Prepara il sito
+        run: |
+          mkdir -p _site/dati
+          cp index.html .nojekyll _site/
+          [ -f dati/cascina.json ] && cp dati/cascina.json _site/dati/ || true
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
