@@ -50,3 +50,23 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # GitHub spesso salta i giri a orario fisso: ogni giro prenota da sé il successivo tra circa 10 minuti.
+  # L'orario fisso resta come riserva; se c'è già un altro giro in attesa non ne prenota un secondo.
+  prossimo-giro:
+    needs: pubblica
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Aspetta e prenota il giro successivo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          QUESTO: ${{ github.run_id }}
+        run: |
+          sleep 420
+          altri=$(gh run list -R "$REPO" --workflow stazione.yml --limit 20 --json databaseId,status \
+            --jq "[.[] | select(.databaseId != $QUESTO and (.status == \"queued\" or .status == \"in_progress\" or .status == \"pending\" or .status == \"waiting\"))] | length")
+          if [ "$altri" = "0" ]; then gh workflow run stazione.yml -R "$REPO" --ref main && echo "prenotato il giro successivo"; else echo "c'è già un giro in attesa: non ne prenoto un altro"; fi
