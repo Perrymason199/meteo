@@ -14,6 +14,7 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"
 PAGINA = "https://www.meteopop.it/stazione-meteo-cascina/"
 OBBLIGATORI = ("temperatura", "umidita", "pressione", "vento", "raffica", "pioggia_oggi", "rugiada")
+SETTORI = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO")
 GRUPPI_ATTESI = ("Temperatura", "Umidità", "Vento", "Pressione", "Pioggia", "Biometeo e incendi")
 
 
@@ -56,7 +57,7 @@ def numero(s):
 
 
 def data_ora(s):
-    m = re.search(r"(\d{2})/(\d{2})/(\d{4})\s+(\d{1,2}):(\d{2})", s or "")
+    m = re.search(r"(\d{2})/(\d{2})/(\d{4})\D+(\d{1,2}):(\d{2})", s or "")      # "30/12/2026 alle 11:28"
     if not m:
         return None
     g, me, a, h, mi = map(int, m.groups())
@@ -65,32 +66,33 @@ def data_ora(s):
 
 # ------------------------------------------------------------------ stazione di Cascina
 def leggi_stazione(pag):
-    vera = "Stazione Meteo Cascina" in pag      # è proprio la pagina della stazione (non un errore del sito)
+    # pagina ridisegnata da Meteo POP il 30/12/2026 (vedi riparazioni.md dell'app Meteo Cascina)
+    vera = re.search(r"stazione meteo (di )?cascina", pag, re.I)      # è proprio la pagina della stazione (non un errore del sito)
     main = re.search(r"<main.*?</main>", pag, re.S)
     if not main:
         raise (StrutturaCambiata if vera else RuntimeError)("manca la sezione principale <main> della pagina")
     m = main.group(0)
     out = {"fonte": "Stazione Davis Meteo POP - Cascina", "url": PAGINA}
 
-    agg = re.search(r"Ultimo aggiornamento:\s*([0-9/: ]+)", m)
-    dt = data_ora(agg.group(1)) if agg else None
+    agg = re.search(r'class="mp-observation-time">(.*?)</p>', m, re.S)
+    dt = data_ora(testo(agg.group(1))) if agg else None
     if not dt:
-        raise StrutturaCambiata("non trovo più l'orario «Ultimo aggiornamento»")
+        raise StrutturaCambiata("non trovo più l'orario del rilievo («Rilievo del …»)")
     out["aggiornamento"] = dt.strftime("%Y-%m-%dT%H:%M")
 
-    # schede "Dati meteo in tempo reale": etichetta -> valore + riga sotto
+    # schede "Ultime misure": etichetta -> valore + riga sotto
     schede = {}
-    for a in re.findall(r'<article[^>]*mp-metric-card[^>]*>(.*?)</article>', m, re.S):
-        et = re.search(r"<span>([^<]*)</span>", a)
+    for a in re.findall(r'<div class="mp-metric">(.*?)</div>', m, re.S):
+        et = re.search(r"<dt>(.*?)</dt>", a, re.S)
         va = re.search(r"<strong[^>]*>(.*?)</strong>", a, re.S)
-        so = re.search(r"<p>(.*?)</p>", a, re.S)
+        so = re.search(r"<small>(.*?)</small>", a, re.S)
         if et and va:
             schede[testo(et.group(1))] = {"valore": testo(va.group(1)), "nota": testo(so.group(1)) if so else ""}
     # riepilogo ultime 24 ore
     riep = {}
     s24 = re.search(r'id="riepilogo".*?</section>', m, re.S)
     if s24:
-        for et, va in re.findall(r"<span>([^<]*)</span>\s*<strong>([^<]*)</strong>", s24.group(0)):
+        for et, va in re.findall(r"<dt>(.*?)</dt>\s*<dd>(.*?)</dd>", s24.group(0), re.S):
             riep[testo(et)] = testo(va)
         n = re.search(r"(\d+)\s+rilevazioni", s24.group(0))
         out["rilevazioni_24h"] = int(n.group(1)) if n else None
@@ -100,8 +102,8 @@ def leggi_stazione(pag):
         h3 = re.search(r"<h3>(.*?)</h3>", card, re.S)
         g = testo(h3.group(1)) if h3 else "?"
         dett[g] = {testo(a): testo(b) for a, b in re.findall(r"<li><span>(.*?)</span><strong>(.*?)</strong></li>", card, re.S)}
-    tend = re.search(r'class="mp-forecast-text">(.*?)</p>', m, re.S)
-    luna = re.search(r"<span>Fase lunare</span>\s*<strong>(.*?)</strong>", m, re.S)
+    tend = re.search(r"<strong>Tendenza Davis</strong>\s*·?(.*?)</p>", m, re.S)
+    luna = re.search(r"<strong>Fase lunare</strong>\s*·?(.*?)</p>", m, re.S)
 
     def sc(k):
         return schede.get(k, {})
@@ -111,28 +113,39 @@ def leggi_stazione(pag):
 
     def ds(g, k):
         v = dett.get(g, {}).get(k)
-        return None if v in (None, "", "-") else v
+        return None if v in (None, "", "-", "–", "—") else v
 
-    perc = re.search(r"Percepita\s*(-?[\d.,]+)", sc("Temperatura").get("nota", ""))
-    rug = re.search(r"Rugiada\s*(-?[\d.,]+)", sc("Temperatura").get("nota", ""))
-    dire = sc("Direzione")
-    fwi_classe = re.search(r"Rischio incendi:\s*(.*)", sc("FWI semplificato").get("nota", ""))
+    def estremo(k, i):      # "4,8 °C / 15,7 °C": i=0 minima, i=1 massima
+        parti = (riep.get(k) or "").split(" / ")
+        return numero(parti[i]) if len(parti) == 2 else None
+
+    rug = re.search(r"rugiada\s*(-?[\d.,]+)", sc("Temperatura").get("nota", ""), re.I)
+    # direzione: "ENE · 74°"; con vento assente la pagina scrive solo "Calma" e la direzione resta vuota
+    sigla = gradi = None
+    for d in (ds("Vento", "Direzione") or "", sc("Vento").get("nota", "")):
+        s_, g_ = re.search(r"\b[NSEOW]{1,3}\b", d), re.search(r"(\d+(?:[.,]\d+)?)\s*°", d)
+        sigla = sigla or (s_.group(0) if s_ else None)
+        gradi = gradi if gradi is not None else (numero(g_.group(1)) if g_ else None)
+    if gradi is None and sigla and sigla.replace("W", "O") in SETTORI:      # solo la sigla: centro del settore
+        gradi = SETTORI.index(sigla.replace("W", "O")) * 22.5
+    tend_p = ds("Pressione", "Tendenza")
     out["attuale"] = {
         "temperatura": numero(sc("Temperatura").get("valore")),
-        "percepita": numero(perc.group(1)) if perc else None,
+        # la pagina non scrive più «Percepita»: era sempre uguale all'indice di calore, che c'è ancora
+        "percepita": dv("Biometeo e incendi", "Indice di calore"),
         "rugiada": numero(rug.group(1)) if rug else dv("Biometeo e incendi", "Punto di rugiada"),
         "umidita": numero(sc("Umidità").get("valore")),
         "vento": numero(sc("Vento").get("valore")),
-        "raffica": numero(sc("Vento").get("nota")),
-        "direzione_sigla": dire.get("valore"),
-        "direzione_gradi": numero(dire.get("nota")),
+        "raffica": numero(sc("Raffica").get("valore")),
+        "direzione_sigla": sigla,
+        "direzione_gradi": gradi,
         "pressione": numero(sc("Pressione").get("valore")),
-        "tendenza_pressione": ds("Pressione", "Tendenza"),
-        "pioggia_oggi": numero(sc("Pioggia oggi").get("valore")),
-        "intensita_pioggia": numero(sc("Pioggia oggi").get("nota")),
-        "heat_index": dv("Biometeo e incendi", "Heat index"),
-        "fwi": numero(sc("FWI semplificato").get("valore")),
-        "fwi_classe": fwi_classe.group(1).strip() if fwi_classe else ds("Biometeo e incendi", "Classe FWI"),
+        "tendenza_pressione": tend_p.lower() if tend_p else None,
+        "pioggia_oggi": numero(sc("Pioggia del giorno").get("valore")),
+        "intensita_pioggia": numero(sc("Pioggia del giorno").get("nota")),
+        "heat_index": dv("Biometeo e incendi", "Indice di calore"),
+        "fwi": dv("Biometeo e incendi", "FWI semplificato"),
+        "fwi_classe": ds("Biometeo e incendi", "Classe indicativa"),
     }
     out["oggi"] = {
         "temp_max": dv("Temperatura", "Massima oggi"), "ora_temp_max": ds("Temperatura", "Ora massima"),
@@ -141,7 +154,7 @@ def leggi_stazione(pag):
         "umid_min": dv("Umidità", "Minima oggi"), "ora_umid_min": ds("Umidità", "Ora minima"),
         "raffica_max": dv("Vento", "Raffica massima oggi"), "ora_raffica_max": ds("Vento", "Ora raffica massima"),
         "press_min": dv("Pressione", "Minima oggi"), "press_max": dv("Pressione", "Massima oggi"),
-        "rugiada_max": dv("Biometeo e incendi", "Dew point massimo"), "rugiada_min": dv("Biometeo e incendi", "Dew point minimo"),
+        "rugiada_max": dv("Biometeo e incendi", "Punto di rugiada massimo"), "rugiada_min": dv("Biometeo e incendi", "Punto di rugiada minimo"),
     }
     out["mese"] = {
         "temp_max": dv("Temperatura", "Massima mensile"), "temp_min": dv("Temperatura", "Minima mensile"),
@@ -158,12 +171,12 @@ def leggi_stazione(pag):
         "pioggia": dv("Pioggia", "Pioggia annuale"),
     }
     out["ultime_24h"] = {
-        "temp_min": numero(riep.get("Temperatura minima")), "temp_max": numero(riep.get("Temperatura massima")),
-        "umid_min": numero(riep.get("Umidità minima")), "umid_max": numero(riep.get("Umidità massima")),
+        "temp_min": estremo("Temperatura min / max", 0), "temp_max": estremo("Temperatura min / max", 1),
+        "umid_min": estremo("Umidità min / max", 0), "umid_max": estremo("Umidità min / max", 1),
         "raffica_max": numero(riep.get("Raffica massima")),
-        "press_min": numero(riep.get("Pressione minima")), "press_max": numero(riep.get("Pressione massima")),
-        "intensita_pioggia_max": numero(riep.get("Rain rate massimo")),
-        "heat_index_max": numero(riep.get("Heat index massimo")), "fwi_max": numero(riep.get("FWI massimo")),
+        "press_min": estremo("Pressione min / max", 0), "press_max": estremo("Pressione min / max", 1),
+        "intensita_pioggia_max": numero(riep.get("Intensità massima pioggia")),
+        "heat_index_max": numero(riep.get("Indice di calore massimo")), "fwi_max": numero(riep.get("Indice incendi massimo")),
     }
     mancano = [k for k in OBBLIGATORI if out["attuale"].get(k) is None]
     if mancano:
@@ -178,48 +191,51 @@ def leggi_stazione(pag):
     return out, m, dt
 
 
-# grafici SVG della pagina: ogni linea è una serie di 24 ore; i valori si leggono dalla scala dell'asse
-GRAFICI = {"Temperatura esterna": "temperatura", "Umidità relativa": "umidita", "Pressione atmosferica": "pressione",
-           "Vento medio": "vento", "Raffiche vento": "raffica", "Rain rate": "intensita_pioggia",
-           "Punto di rugiada": "rugiada", "Heat index": "heat_index", "FWI semplificato": "fwi"}
+# grafici SVG della pagina: ogni linea è una serie di 24 ore, un punto ogni 30 minuti (media, o massimo per raffiche e pioggia);
+# i valori si leggono dalla riga «Scala da … a … · dal … al …» sotto il grafico
+GRAFICI = {"Temperatura": "temperatura", "Umidità relativa": "umidita", "Pressione atmosferica": "pressione",
+           "Vento medio": "vento", "Raffiche": "raffica", "Intensità della pioggia": "intensita_pioggia",
+           "Punto di rugiada": "rugiada", "Indice di calore": "heat_index", "Indice incendi semplificato": "fwi"}
+
+
+def senza_anno(g, me, h, mi, dt):
+    """'29/12 11:32' -> data completa, con l'anno più vicino all'orario del rilievo."""
+    possibili = []
+    for anno in (dt.year - 1, dt.year, dt.year + 1):
+        try:
+            possibili.append(datetime(anno, int(me), int(g), int(h), int(mi)))
+        except ValueError:      # 29 febbraio
+            pass
+    return min(possibili, key=lambda d: abs(d - dt))
 
 
 def leggi_grafici(m, dt):
     serie = {}
-    for box in re.findall(r'<div class="mp-chart-box">(.*?)</svg>', m, re.S):
+    for box in m.split('<div class="mp-chart-box">')[1:]:
         h3 = re.search(r"<h3>(.*?)</h3>", box, re.S)
         nome = GRAFICI.get(testo(h3.group(1))) if h3 else None
-        if not nome:
+        riga = re.search(r'class="mp-chart-scale">(.*?)</p>', box, re.S)
+        if not nome or not riga:
             continue
-        et = {(float(x), float(y)): testo(t) for x, y, t in re.findall(r'<text x="([\d.]+)" y="([\d.]+)" class="mp-chart-label">(.*?)</text>', box)}
-        ys = sorted({y for (x, y) in et if x < 40})          # etichette dell'asse verticale
-        xs = sorted({x for (x, y) in et if y > 240})          # etichette degli orari
-        pts = re.search(r'<polyline points="([^"]+)"', box)
-        if len(ys) < 2 or len(xs) < 2 or not pts:
+        sc = re.search(r"Scala da (-?[\d.,]+).*? a (-?[\d.,]+).*?dal (\d+)/(\d+) (\d+):(\d+) al (\d+)/(\d+) (\d+):(\d+)", testo(riga.group(1)))
+        assi = [tuple(map(float, a)) for a in re.findall(r'<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)" class="mp-chart-axis"', box)]
+        if not sc or not assi:
             continue
-        vmax = numero(et[[k for k in et if k[1] == ys[0] and k[0] < 40][0]])
-        vmin = numero(et[[k for k in et if k[1] == ys[-1] and k[0] < 40][0]])
-        y_top, y_bot = ys[0] - 4, ys[-1] - 4                  # il testo è 4 px sotto la linea della griglia
-        punti = [tuple(map(float, p.split(","))) for p in pts.group(1).split()]
-        if len(punti) < 2 or vmin is None or vmax is None:
+        vmin, vmax = numero(sc.group(1)), numero(sc.group(2))
+        inizio, fine = senza_anno(*sc.groups()[2:6], dt), senza_anno(*sc.groups()[6:10], dt)
+        x0, x1 = min(a[0] for a in assi), max(a[2] for a in assi)
+        y_top, y_bot = min(a[1] for a in assi), max(a[3] for a in assi)
+        # più linee se mancano dati in una fascia; un punto isolato può essere un cerchio
+        punti = [tuple(map(float, p.split(","))) for linea in re.findall(r'<polyline points="([^"]+)"', box) for p in linea.split()]
+        punti += [(float(x), float(y)) for x, y in re.findall(r'<circle[^>]*?cx="([\d.]+)"[^>]*?cy="([\d.]+)"', box)]
+        if len(punti) < 2 or vmin is None or vmax is None or x1 <= x0 or y_bot <= y_top:
             continue
-        # orario dell'ultimo punto = orario indicato a destra (es. 09:50), nello stesso giorno o in quello prima
-        hh, mm = map(int, et[[k for k in et if k[1] > 240 and k[0] == xs[-1]][0]].split(":"))
-        fine = dt.replace(hour=hh, minute=mm)
-        if fine > dt + timedelta(minutes=1):
-            fine -= timedelta(days=1)
-        hh0, mm0 = map(int, et[[k for k in et if k[1] > 240 and k[0] == xs[0]][0]].split(":"))
-        inizio = fine.replace(hour=hh0, minute=mm0)
-        if inizio >= fine:
-            inizio -= timedelta(days=1)
-        x0, x1 = punti[0][0], punti[-1][0]
         dur = (fine - inizio).total_seconds()
-        valori = []
-        for x, y in punti:
-            t = inizio + timedelta(seconds=dur * (x - x0) / (x1 - x0)) if x1 > x0 else fine
-            v = vmin if y_bot == y_top else vmin + (y_bot - y) / (y_bot - y_top) * (vmax - vmin)
-            valori.append([t.strftime("%Y-%m-%dT%H:%M"), round(v, 1)])
-        serie[nome] = valori
+        valori = {}
+        for x, y in sorted(punti):
+            t = inizio + timedelta(seconds=dur * (x - x0) / (x1 - x0))
+            valori[t.strftime("%Y-%m-%dT%H:%M")] = round(vmin + (y_bot - y) / (y_bot - y_top) * (vmax - vmin), 1)
+        serie[nome] = [[ora, v] for ora, v in valori.items()]
     return serie
 
 
