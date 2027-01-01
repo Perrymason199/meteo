@@ -221,6 +221,56 @@ table th { color: var(--muted); } td, th { border-color: var(--line); }
 .sezione-misure { margin-top: 6px; }
 
 </style>
+<style>
+/* ===================================================================== «Cruscotto su una schermata» (anteprima) */
+header { padding-bottom: 0; }
+header .brand { flex-wrap: nowrap; }
+nav { margin: 6px auto 8px !important; }
+main { max-width: 1280px !important; }
+.cr { display: grid; gap: 12px; margin-top: 12px;
+  grid-template-columns: 1.15fr 1.15fr 1fr 1fr;
+  grid-template-areas: "eroe eroe s1 s2" "eroe eroe s3 s4" "graf graf gior gior" "basso basso basso basso"; }
+.cr-eroe { grid-area: eroe; display: flex; align-items: center; justify-content: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 20px; -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+.cr-eroe .cielo-ora { padding: 10px 6px !important; }
+.cr-s1 { grid-area: s1; } .cr-s2 { grid-area: s2; } .cr-s3 { grid-area: s3; } .cr-s4 { grid-area: s4; }
+.cr-graf { grid-area: graf; margin: 0 !important; min-width: 0; } .cr-gior { grid-area: gior; margin: 0 !important; } .cr-basso { grid-area: basso; }
+.cr .strumento { min-height: 0 !important; padding: 10px 12px !important; cursor: pointer; transition: transform .15s; }
+.cr .strumento:hover, .cr .mini:hover { transform: translateY(-2px); }
+.cr .strumento svg { margin: 2px auto 0 !important; }
+.cr .strumento .v { font-size: 30px !important; margin-top: 8px; }
+.cr-num { text-align: center; font: 500 18px var(--f-display); margin-top: -6px; } .cr-num small { font-size: 12px; color: var(--muted); }
+.cr .strumento .s { font-size: 12px !important; text-align: center; }
+.cr .grafico svg { width: 100%; height: auto; }
+.cr-giorni { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 6px; }
+.gg { text-align: center; padding: 6px 0; border-radius: 12px; cursor: pointer; }
+.gg:hover, .gg:first-child { background: rgba(255,255,255,.10); }
+.gg .n { font: 600 13px var(--f-body); color: var(--muted); } .gg .i { font-size: 24px; line-height: 1.5; }
+.gg .tx { font: 600 16px var(--f-display); } .gg .tn { font: 500 14px var(--f-display); color: var(--muted); }
+.gg .col { position: relative; width: 6px; height: 64px; margin: 4px auto; border-radius: 3px; background: rgba(0,0,0,.18); }
+.gg .col b { position: absolute; left: 0; right: 0; border-radius: 3px; }
+.gg .pp { font-size: 10.5px; color: #a9d6ff; font-weight: 600; margin-top: 2px; }
+.cr-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.mini { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 10px 12px; cursor: pointer; -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); transition: transform .15s; min-width: 0; }
+.mini.largo2 { grid-column: span 2; cursor: default; }
+.mini .k { font: 600 11.5px var(--f-body); text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+.mini .v { font: 500 26px/1.15 var(--f-display); margin-top: 4px; } .mini .v small { font-size: 13px; color: var(--muted); margin-left: 3px; }
+.mini .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.mini svg { max-height: 74px; display: block; margin: 0 auto; }
+.mini.tutto { background: rgba(255,255,255,.22); } .mini.tutto .v { font-size: 30px; }
+.cr-cam { width: 100%; height: 62px; object-fit: cover; border-radius: 10px; margin-top: 6px; display: block; }
+.cr-piede { text-align: center; margin: 14px 0 24px; font-size: 12px; }
+#finestra .box > .grid2, #finestra .box > .card { margin-top: 10px; }
+@media (max-width: 760px) {
+  .cr { gap: 10px; grid-template-columns: 1fr 1fr; grid-template-areas: "eroe eroe" "s1 s2" "s3 s4" "graf graf" "gior gior" "basso basso"; }
+  .cr-eroe .cielo-ora .grande { font-size: 78px !important; } .cr-eroe .cielo-ora .luogo { font-size: 24px !important; }
+  .cr-eroe .cielo-ora .cond { font-size: 17px !important; } .cr-eroe .cielo-ora .mm { font-size: 13.5px !important; }
+  .cr-mini { grid-template-columns: repeat(3, 1fr); gap: 8px; } .mini.largo2 { grid-column: span 3; }
+  .mini { padding: 8px 10px; } .mini .v { font-size: 22px; }
+  .gg .col { height: 46px; } .gg .i { font-size: 20px; } .gg .tx { font-size: 14px; } .gg .tn { font-size: 12.5px; }
+}
+
+</style>
 </head>
 <body>
 <header>
@@ -957,6 +1007,132 @@ function disegnaContagem() {
     html += testaCielo(c, cur && cur.temperature_2m, false, "Bollettini non disponibili: stima del modello", `${w.ico} ${esc(w.testo)}`, [], "") + cam;
   }
   el.innerHTML = html + (om ? previsioniNuove(c, X) : "");
+}
+if (typeof disegna === "function") disegna();
+
+</script>
+<script>
+// ===================================================================== grafica «Cruscotto su una schermata» (anteprima, solo sul Mac)
+// Tutto in una griglia di riquadri; ogni riquadro si tocca e apre i dettagli. Usa i pezzi della grafica «cielo vivo».
+const paginaCompletaCascina = disegnaCascina, paginaCompletaContagem = disegnaContagem;
+const PANNELLI = {};
+const pannello = (chiave, titolo, corpo) => { PANNELLI[chiave] = { titolo, corpo }; return ` data-pannello="${chiave}" role="button" tabindex="0"`; };
+document.addEventListener("click", ev => { const p = ev.target.closest("[data-pannello]"); if (!p || ev.target.closest("#finestra") || ev.target.closest(".grafico")) return;
+  const P = PANNELLI[p.dataset.pannello]; if (P) apriFinestra(P.titolo, P.corpo); });
+document.addEventListener("keydown", ev => { if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches("[data-pannello]")) { ev.preventDefault(); const P = PANNELLI[ev.target.dataset.pannello]; if (P) apriFinestra(P.titolo, P.corpo); } });
+
+// la pagina completa di prima, da aprire con «Tutti i dettagli»
+function paginaCompleta(fn) { const el = document.getElementById("main"); fn(); return el.innerHTML; }
+
+// temperatura: ultime 24 ore misurate + prossime 48 previste, con la linea di «adesso»
+function graficoPonte(c, misure, om, x = {}) {
+  const ad = oraIn(c.tz).getTime(), da = ad - 24 * 3600000, a = ad + 48 * 3600000, h = om.hourly;
+  const prev = h.time.map((t, i) => [tms(t), h.temperature_2m[i]]).filter(p => p[0] >= ad - 3600000 && p[0] <= a);
+  const alto = window.innerWidth < 760 ? 210 : 190;
+  let s = grafico([{ nome: "Misurata", colore: "var(--c-temp)", punti: misure, ...x }, { nome: "Prevista", colore: "rgba(255,255,255,.85)", punti: prev, tratteggio: true, spessore: 1.8, salto: 2 * 3600000 }],
+    { titolo: "Temperatura · 24 ore misurate → 48 ore previste (°C)", unita: "°C", da, a, alto, largo: window.innerWidth < 760 ? Math.max(320, window.innerWidth - 40) : 760 });
+  const m = s.match(/data-g="(g[a-z0-9]+)"/), G = m && GRAFICI[m[1]];
+  if (G) { const xa = G.X(ad).toFixed(1);
+    s = s.replace('<line class="cursore"', `<line x1="${xa}" x2="${xa}" y1="${G.T}" y2="${G.H - G.B}" stroke="#fff" stroke-width="1.5" opacity=".75"/><text x="${xa}" y="${G.T + 10}" text-anchor="middle" class="et" style="fill:#fff;font-weight:700">adesso</text><line class="cursore"`); }
+  return s;
+}
+
+function giorniColonne(c, om) {
+  const d = om.daily, oggi = iso(oraIn(c.tz)), idx = d.time.map((t, i) => i).filter(i => d.time[i] >= oggi).slice(0, 7);
+  const mn = Math.min(...idx.map(i => d.temperature_2m_min[i])), mx = Math.max(...idx.map(i => d.temperature_2m_max[i])), sp = Math.max(1, mx - mn);
+  return `<div class="cr-giorni">${idx.map(i => { const g = new Date(d.time[i] + "T12:00"), w = wmo(d.weather_code[i]), a = d.temperature_2m_min[i], b = d.temperature_2m_max[i], pp = d.precipitation_probability_max[i];
+    const top = (mx - b) / sp * 100, alt = Math.max(6, (b - a) / sp * 100);
+    return `<div class="gg" data-giorno="${d.time[i]}" tabindex="0" role="button" title="${esc(w.testo)}"><div class="n">${d.time[i] === oggi ? "Oggi" : GSETT[g.getDay()].slice(0, 3)}</div><div class="i">${w.ico}</div>
+      <div class="tx">${n(b, 0)}°</div><div class="col"><b style="top:${top.toFixed(1)}%;height:${alt.toFixed(1)}%;background:linear-gradient(180deg,${tColore(b)},${tColore(a)})"></b></div><div class="tn">${n(a, 0)}°</div>
+      <div class="pp">${pp >= 10 ? "💧" + n(pp, 0) + "%" : "&nbsp;"}</div></div>`; }).join("")}</div>`;
+}
+
+function miniPrevisioni(c, X, extra) {
+  const om = X.om, cur = om.current, d = om.daily, adesso = oraIn(c.tz), iO = d.time.indexOf(iso(adesso));
+  const [uvT] = uvClasse(cur.uv_index), Q = X.aria && X.aria.current, [aT] = aqiClasse(Q && Q.european_aqi);
+  const pioggiaOggi = iO >= 0 ? `<div class="mini" data-giorno="${iso(adesso)}" tabindex="0" role="button"><div class="k">🌧️ Pioggia prevista</div><div class="v">${n(d.precipitation_sum[iO])}<small>mm</small></div><div class="s">${n(d.precipitation_probability_max[iO], 0)} % oggi</div></div>` : "";
+  const sole = iO >= 0 ? `<div class="mini largo2"><div class="k">☀️ Sole</div>${svgSole(d.sunrise[iO], d.sunset[iO], adesso)}</div>` : "";
+  return `<div class="cr-mini">
+    ${pioggiaOggi}
+    <div class="mini"><div class="k">🔆 UV</div><div class="v">${n(cur.uv_index, 1)}</div>${scala(cur.uv_index, 11, GRAD_UV)}<div class="s">${uvT}</div></div>
+    <div class="mini"><div class="k">🍃 Aria</div><div class="v">${Q ? n(Q.european_aqi, 0) : "–"}<small>AQI</small></div>${scala(Q && Q.european_aqi, 100, GRAD_AQI)}<div class="s">${aT}</div></div>
+    ${sole}${extra}</div>`;
+}
+
+function tileVicine(X, ecowHtml, citta, zona) {
+  const E = (X.stazione && X.stazione.ecowitt) || [], t = E.map(s => gradiC(s.temp)).filter(v => v !== null && !isNaN(v));
+  const media = t.length ? t.reduce((a, b) => a + b, 0) / t.length : null;
+  return ecowHtml ? `<div class="mini"${pannello("eco", "Stazioni vicine · " + citta, ecowHtml)}><div class="k">📍 Vicine</div><div class="v">${n(media)}<small>°C</small></div><div class="s">media di ${E.length} stazioni ${zona}</div></div>` : "";
+}
+
+function cruscotto(c, X, parti) {
+  const el = document.getElementById("main"), om = X.om;
+  el.innerHTML = `<div class="cr">
+    <section class="cr-eroe">${parti.eroe}</section>
+    ${parti.strumenti.map((s, i) => s.replace('class="strumento"', `class="strumento cr-s${i + 1}"`)).join("")}
+    <section class="card cr-graf">${om ? graficoPonte(c, parti.misure, om, parti.serieX) : ""}</section>
+    <section class="card cr-gior"><h3>📅 7 giorni · tocca un giorno</h3>${om ? giorniColonne(c, om) : ""}</section>
+    <section class="cr-basso">${om ? miniPrevisioni(c, X, parti.extra) : parti.extra}</section>
+  </div>
+  <p class="nota cr-piede">Misure reali: ${parti.fonte}. Previsioni: modello Open-Meteo. Tocca qualunque riquadro per i dettagli.</p>`;
+}
+
+disegnaCascina = function () {
+  const c = CITTA.cascina, X = DATI.cascina || {}, S = X.stazione && X.stazione.stazione, om = X.om;
+  if (!S && !om) return paginaCompletaCascina();
+  const completa = paginaCompleta(paginaCompletaCascina);
+  if (!S) return;   // senza stazione resta la pagina completa
+  const adesso = oraIn(c.tz), a = S.attuale, o = S.oggi || {}, me = S.mese || {}, cur = om && om.current, w = cur ? wmo(cur.weather_code, cur.is_day === 0) : { testo: "", ico: "" };
+  const d = om && om.daily, iO = d ? d.time.indexOf(iso(adesso)) : -1, ser = X.stazione.serie_24h || {};
+  const tmp = document.createElement("div"); tmp.innerHTML = completa;
+  const parte = sel => { const x = tmp.querySelector(sel); return x ? x.outerHTML : ""; };
+  const graficiStazione = [...tmp.querySelectorAll(".card")].filter(x => x.querySelector(".grafico") && /misurat|ultime 24/i.test(x.textContent)).map(x => x.outerHTML).join("");
+  const ecow = [...tmp.querySelectorAll("h2")].find(h => /Ecowitt|vicine/i.test(h.textContent));
+  let ecowHtml = ""; if (ecow) { let n2 = ecow; ecowHtml = ecow.outerHTML; while ((n2 = n2.nextElementSibling) && n2.tagName !== "H2") ecowHtml += n2.outerHTML; }
+  const webcam = parte(".grid2");
+  cruscotto(c, X, {
+    eroe: testaCielo(c, a.temperatura, true, chipEta("📡 Stazione Davis", new Date(S.aggiornamento), adesso, [25, 60]), `${w.ico} ${esc(w.testo)}`,
+      [`↓ ${n(o.temp_min)}° · ↑ ${n(o.temp_max)}° misurate oggi`, `percepita ${n(a.percepita)}°${iO >= 0 ? ` · previste ${n(d.temperature_2m_min[iO], 0)}°/${n(d.temperature_2m_max[iO], 0)}°` : ""}`], ""),
+    strumenti: [
+      `<div class="strumento"${pannello("vento", "Vento misurato · Cascina", graficiStazione)}><div class="k">🧭 Vento</div>${svgBussola(a.direzione_gradi, a.vento, 96)}<div class="s">da ${esc(settore(a.direzione_gradi))} · raffica ${n(a.raffica, 0)}</div></div>`,
+      `<div class="strumento"${pannello("umid", "Umidità e pressione · Cascina", graficiStazione)}><div class="k">💧 Umidità</div>${svgAnello(a.umidita, "#7ff0dc", n(a.umidita, 0) + "%", 84)}<div class="s">rugiada ${n(a.rugiada)}°</div></div>`,
+      `<div class="strumento"${pannello("press", "Umidità e pressione · Cascina", graficiStazione)}><div class="k">⏲️ Pressione</div>${svgQuadrante(a.pressione, 980, 1045, "980", "1045", 104)}<div class="cr-num">${n(a.pressione, 1)} <small>hPa</small></div><div class="s">${esc(TEND_P[a.tendenza_pressione] || "")}</div></div>`,
+      `<div class="strumento"${pannello("piog", "Pioggia misurata · Cascina", graficiStazione)}><div class="k">🌧️ Pioggia oggi</div><div class="v">${n(a.pioggia_oggi)}<small>mm</small></div>${scala(a.intensita_pioggia, 10, "linear-gradient(90deg,rgba(124,192,255,.25),#7cc0ff,#3f6dff)")}<div class="s">${n(a.intensita_pioggia)} mm/h · mese ${n(me.pioggia)} mm</div><div class="s" style="padding-top:2px">🔥 incendi: ${esc(a.fwi_classe || "–")}</div></div>`],
+    misure: (ser.temperatura || []).map(q => [tms(q[0]), q[1]]), serieX: { passo: 300000, salto: 40 * 60000 },
+    extra: `<div class="mini"${pannello("cam", "Webcam ed estremi · Cascina", webcam)}><div class="k">📷 Webcam</div><img class="cr-cam" alt="" src="${c.webcam}?t=${Math.floor(Date.now() / 300000)}"></div>
+      ${tileVicine(X, ecowHtml, "Cascina", "entro 2 km")}
+      <div class="mini tutto"${pannello("tutto", "Tutti i dati · Cascina", completa)}><div class="k">📋 Tutto</div><div class="v">›</div><div class="s">tutti i dati</div></div>`,
+    fonte: "stazione Davis Meteo POP di Cascina"
+  });
+}
+
+disegnaContagem = function () {
+  const c = CITTA.contagem, X = DATI.contagem || {}, M = X.stazione && X.stazione.metar, om = X.om;
+  if (!M && !om) return paginaCompletaContagem();
+  const completa = paginaCompleta(paginaCompletaContagem);
+  if (!M) return;
+  const adesso = oraIn(c.tz), a = M.attuale, lista = M.serie || [], da = adesso.getTime() - 24 * 3600000;
+  const cur = om && om.current, w = cur ? wmo(cur.weather_code, cur.is_day === 0) : { testo: "", ico: "" }, d = om && om.daily, iO = d ? d.time.indexOf(iso(adesso)) : -1;
+  const sT = stat(lista.filter(x => x.ora.slice(0, 10) === iso(adesso)), "temperatura");
+  const tmp = document.createElement("div"); tmp.innerHTML = completa;
+  const graficiStazione = [...tmp.querySelectorAll(".card")].filter(x => x.querySelector(".grafico") && /misurat|ultime 24/i.test(x.textContent)).map(x => x.outerHTML).join("");
+  const ecow = [...tmp.querySelectorAll("h2")].find(h => /Ecowitt|vicine/i.test(h.textContent));
+  let ecowHtml = ""; if (ecow) { let n2 = ecow; ecowHtml = ecow.outerHTML; while ((n2 = n2.nextElementSibling) && n2.tagName !== "H2") ecowHtml += n2.outerHTML; }
+  const g2 = tmp.querySelector(".grid2"), webcam = g2 ? g2.outerHTML : "";
+  cruscotto(c, X, {
+    eroe: testaCielo(c, a.temperatura, false, chipEta(`📡 ${a.nome}`, new Date(a.ora), adesso, [75, 150]), `${w.ico} ${esc(w.testo)}`,
+      [sT.n ? `↓ ${n(sT.min, 0)}° · ↑ ${n(sT.max, 0)}° misurate oggi` : "", iO >= 0 ? `previste ${n(d.temperature_2m_min[iO], 0)}°/${n(d.temperature_2m_max[iO], 0)}° · ${esc(cielo(a))}` : esc(cielo(a))].filter(Boolean), ""),
+    strumenti: [
+      `<div class="strumento"${pannello("vento", "Vento misurato · Contagem", graficiStazione)}><div class="k">🧭 Vento</div>${svgBussola(a.vento_variabile ? null : a.direzione_gradi, a.vento, 96)}<div class="s">${a.vento_variabile ? "variabile" : "da " + esc(settore(a.direzione_gradi))}${a.raffica ? ` · raffiche ${n(a.raffica, 0)}` : ""}</div></div>`,
+      `<div class="strumento"${pannello("umid", "Umidità e pressione · Contagem", graficiStazione)}><div class="k">💧 Umidità</div>${svgAnello(a.umidita, "#7ff0dc", n(a.umidita, 0) + "%", 84)}<div class="s">rugiada ${n(a.rugiada, 0)}°</div></div>`,
+      `<div class="strumento"${pannello("press", "Umidità e pressione · Contagem", graficiStazione)}><div class="k">⏲️ Pressione</div>${svgQuadrante(a.pressione, 995, 1035, "995", "1035", 104)}<div class="cr-num">${n(a.pressione, 0)} <small>hPa</small></div><div class="s">QNH</div></div>`,
+      `<div class="strumento"${pannello("vis", "Bollettino originale e webcam · Contagem", webcam)}><div class="k">👁️ Visibilità</div><div class="v">${a.visibilita_km !== null && a.visibilita_km >= 10 ? "&gt;10" : n(a.visibilita_km, 1)}<small>km</small></div>${scala(a.visibilita_km, 10, "linear-gradient(90deg,rgba(255,255,255,.15),rgba(255,255,255,.75))")}<div class="s">${esc(cielo(a))}</div></div>`],
+    misure: lista.filter(x => tms(x.ora) >= da).map(x => [tms(x.ora), x.temperatura ?? null]), serieX: { passo: 3600000, salto: 3 * 3600000 },
+    extra: `<div class="mini"${pannello("cam", "Webcam e bollettino · Contagem", webcam)}><div class="k">📷 Webcam</div><img class="cr-cam" alt="" src="${c.webcam}&t=${Math.floor(Date.now() / 300000)}"></div>
+      ${tileVicine(X, ecowHtml, "Contagem", "entro 10 km")}
+      <div class="mini tutto"${pannello("tutto", "Tutti i dati · Contagem", completa)}><div class="k">📋 Tutto</div><div class="v">›</div><div class="s">tutti i dati</div></div>`,
+    fonte: "METAR dell'aeroporto di Pampulha (di notte Confins)"
+  });
 }
 if (typeof disegna === "function") disegna();
 
